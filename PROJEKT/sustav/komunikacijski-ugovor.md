@@ -1,4 +1,4 @@
-# Komunikacijski ugovor (verzija 1.0)
+# Komunikacijski ugovor (verzija 1.1)
 
 Strojno provjerljiva verzija ovog dokumenta su JSON sheme u
 [`SOFTWARE/ugovor/garage_contract/schemas/`](../../SOFTWARE/ugovor/garage_contract/schemas) i primjeri u
@@ -12,7 +12,7 @@ a testovi (i CI) provjeravaju svaku poruku. Ako se dokument i sheme razlikuju, v
 | protokol | MQTT 3.1.1, broker Mosquitto na edge računalu, port 1883 |
 | format | JSON objekt, UTF-8, ključevi `camelCase` |
 | QoS | 1 za sve poruke |
-| retained | samo **stanja**: mjesta, rampe, sažetak, online status. **Naredbe i događaji nikad.** |
+| retained | samo **stanja**: mjesta, rampe, prisutnost vozila pred rampom, sažetak, online status. **Naredbe i događaji nikad.** |
 | vrijeme | `timestamp` u UTC ISO 8601 sa `Z` (`2026-10-19T08:31:12Z`). ESP32 bez NTP-a šalje `null`, primatelj tada koristi vrijeme primitka |
 | identifikatori | mjesta `P01`–`P06` (u temi i u poruci), rampe `entrance`/`exit` u temi, `ENTRANCE`/`EXIT` u poruci |
 | registracije | uvijek normalizirane: velika slova, bez razmaka i crtica (`ZG1234AB`) |
@@ -25,8 +25,9 @@ a testovi (i CI) provjeravaju svaku poruku. Ako se dokument i sheme razlikuju, v
 | tema | smjer | retained | shema | opis |
 |---|---|---|---|---|
 | `garage/parking/spot/{P01}/telemetry` | ESP32 senzora → svi | da | `spot_telemetry` | stanje mjesta: na promjenu, svakih 30 s, nakon spajanja |
-| `garage/gate/{entrance\|exit}/command` | access control → ESP32 rampi | ne | `gate_command` | `OPEN`, `CLOSE`, `RESET` |
-| `garage/gate/{entrance\|exit}/state` | ESP32 rampi → svi | da | `gate_state` | stanje, prisutnost vozila, potvrda naredbe (`requestId`, `success`) |
+| `garage/gate/{entrance\|exit}/command` | access control → ESP32 rampi | ne | `gate_command` | `OPEN`, `CLOSE` |
+| `garage/gate/{entrance\|exit}/state` | ESP32 rampi → svi | da | `gate_state` | stanje rampe, potvrda naredbe (`requestId`, `success`) |
+| `garage/alpr/{gate}/presence` | ALPR → access control | da | `vehicle_presence` | kamera vidi vozilo pred rampom (`vehiclePresent`); šalje se samo na promjenu |
 | `garage/alpr/{gate}/trigger` | access control → ALPR | ne | `alpr_trigger` | "očitaj registraciju" (`VEHICLE_DETECTED`, `RETRY`, `MANUAL`) |
 | `garage/alpr/{gate}/event` | ALPR → access control | ne | `alpr_event` | rezultat čitanja s pouzdanošću |
 | `garage/access/decision` | access control → svi | ne | `access_decision` | `GRANTED`, `DENIED`, `RETRY`, `MANUAL_REQUIRED` + razlog |
@@ -37,7 +38,6 @@ a testovi (i CI) provjeravaju svaku poruku. Ako se dokument i sheme razlikuju, v
 | `garage/system/status/{deviceId}` | svi (LWT) → svi | da | `device_status` | online / offline |
 | `garage/system/alert` | edge → svi | ne | `system_alert` | podigni/ugasi upozorenje (`GATE_NO_ACK`, `ALPR_REPEATED_FAILURE`, ...) |
 | `garage/sim/spot/{P01}` | samo simulacija | ne | `sim_spot` | prisili stanje mjesta (simulator i firmware senzora) |
-| `garage/sim/gate/{gate}/presence` | samo simulacija | ne | `sim_gate_presence` | simulirano vozilo na crti rampe |
 | `garage/sim/vehicle/{gate}` | samo simulacija | da | `sim_vehicle` | koja pločica je ispred simulirane kamere |
 
 ## Primjeri
@@ -63,12 +63,22 @@ a testovi (i CI) provjeravaju svaku poruku. Ako se dokument i sheme razlikuju, v
  "timestamp": "2026-10-19T08:31:13Z"}
 ```
 ```json
-{"gate": "ENTRANCE", "state": "OPENING", "vehiclePresent": true, "requestId": "req-1024", "success": true,
+{"gate": "ENTRANCE", "state": "OPENING", "requestId": "req-1024", "success": true,
  "reason": null, "source": "MQTT", "deviceId": "esp32-gates", "timestamp": "2026-10-19T08:31:14Z"}
 ```
-Neuspjeh: `success: false` + `reason` (`VEHICLE_PRESENT`, `ERROR_STATE`, `INVALID_COMMAND`); ponovljeni
+`state` je `CLOSED | OPENING | OPEN | CLOSING`. Neuspjeh: `success: false, reason: "INVALID_COMMAND"`; ponovljeni
 zahtjev: `success: true, reason: "DUPLICATE"`. Rampa mora odgovoriti u **3 s**, inače edge ponavlja naredbu
-jednom (isti `requestId`) pa podiže alarm `GATE_NO_ACK`.
+jednom (isti `requestId`) pa podiže alarm `GATE_NO_ACK`. Rampa nema senzor vozila: `OPEN` dok je otvorena
+produljuje otvorenost, a bez nove naredbe se sama zatvori 10 s nakon zadnjeg `OPEN`-a (`source: "AUTO_CLOSE"`).
+
+### Vozilo pred rampom (kamera)
+```json
+{"gate": "ENTRANCE", "vehiclePresent": true, "cameraId": "entrance-camera", "detectionConfidence": 0.91,
+ "timestamp": "2026-10-19T08:31:11Z"}
+```
+ALPR stalno gleda kameru (4 slike u sekundi). `true` kad detektor vidi pločicu na 3 slike zaredom, `false` kad je
+ne vidi na 6 slika zaredom. Na `true` access control pokreće čitanje registracije, a dok kamera vidi pušteno
+vozilo svake 4 s šalje `OPEN` (`HOLD_OPEN`). Na `false` šalje `CLOSE` (`VEHICLE_PASSED`) nakon 2 s.
 
 ### Odluka i sesija
 ```json

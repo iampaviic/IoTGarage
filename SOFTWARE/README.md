@@ -11,10 +11,10 @@ napraviti. Kod je na engleskom, upute na hrvatskom.
 |---|---|
 | [ugovor/](ugovor) | Python paket `garage_contract`: MQTT teme, 15 JSON shema poruka, validacija, MQTT klijent, monitor poruka; komunikacijski ugovor kao kod, koriste ga svi dijelovi |
 | [integracija/](integracija) | simulacija cijelog sustava na jednom računalu (`simulacija.py`, `scenarij.py`), konfiguracija Mosquitta, end-to-end testovi |
-| [senzori/](senzori) | čvor senzora mjesta: firmware za ESP32 + 6× HC-SR04 (C++, PlatformIO projekt u `firmware/`), Python simulator, alati za kalibraciju i test 20× |
-| [rampe/](rampe) | čvor rampi: firmware za ESP32 + 2× servo, IR senzori, tipke (C++, PlatformIO projekt u `firmware/`), Python simulator i blizanac stroja stanja s testovima |
+| [senzori/](senzori) | čvor senzora mjesta: firmware za ESP32 + 6× HC-SR04 i LED traka s ledicom po mjestu (C++, PlatformIO projekt u `firmware/`), Python simulator, alati za kalibraciju i test 20× |
+| [rampe/](rampe) | čvor rampi: firmware za ESP32 + 2× servo i tipke (C++, PlatformIO projekt u `firmware/`), Python simulator i blizanac stroja stanja s testovima |
 | [alpr/](alpr) | Python paket `plate_detector`: detekcija registarske pločice (OpenCV), generator izmišljenih pločica za ispis, sintetski skup slika, alati za snimanje, označavanje i mjerenje točnosti (`rezultati/`) |
-| [edge/](edge) | Python paket `garage-edge`: OCR (`plate_ocr`), ALPR servis i lokalna kontrola pristupa (`edge_service`), konfiguracija `edge.example.yaml`, `deploy/` (Docker, nativna instalacija, systemd servisi za Raspberry Pi / Jetson Nano) |
+| [edge/](edge) | Python paket `garage-edge`: OCR (`plate_ocr`), ALPR servis s praćenjem vozila pred rampom i lokalna kontrola pristupa (`edge_service`), konfiguracija `edge.example.yaml`, `deploy/` (Docker, nativna instalacija, systemd servisi za Jetson Orin Nano) |
 | [thingsboard/](thingsboard) | ThingsBoard CE (`docker-compose.yml`), provisioning uređaja i alarma (`provision/`), most MQTT → ThingsBoard s međuspremnikom (`bridge/`), dva dashboarda (`dashboards/`) |
 | [baza/](baza) | Python paket `parking_sessions`: SQLite baza parkirnih sesija, naplata, allow-lista, CLI `parking-sessions` |
 | [maketa/](maketa) | izvorne datoteke makete: 3D dijelovi (OpenSCAD `.scad` + gotovi `.stl` u `3d/`), generator tlocrta i kalkulator kamere (`alati/`), tlocrt (`nacrt/`), dijagrami ožičenja (WireViz, `elektronika/`) |

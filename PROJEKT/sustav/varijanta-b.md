@@ -27,15 +27,14 @@ preuzima ThingsBoard (provjereno u dokumentaciji ThingsBoarda):
 flowchart LR
   subgraph Maketa
     S1[UZV senzori x6] --> ESPS[ESP32 senzora]
-    LED[LED po mjestu] --- ESPS
-    IR[IR senzori] --> ESPR[ESP32 rampi]
-    BTN[tipke za otvaranje] --> ESPR
-    SERVO[2x servo + LED] --- ESPR
-    CAM[USB kamere]
+    LED[LED traka:<br/>ledica po mjestu] --- ESPS
+    BTN[tipke za otvaranje] --> ESPR[ESP32 rampi]
+    SERVO[2x servo] --- ESPR
+    CAM[2x USB kamera]
   end
 
-  subgraph Edge["Edge računalo"]
-    ALPR["ALPR: detekcija + OCR"]
+  subgraph Edge["Edge računalo (Jetson Orin Nano)"]
+    ALPR["ALPR: prisutnost vozila,<br/>detekcija + OCR"]
   end
 
   subgraph TB["ThingsBoard CE"]
@@ -65,7 +64,7 @@ flowchart LR
 | blok | uloga u varijanti B |
 |---|---|
 | maketa (senzori, ESP32, rampe) | isto kao u varijanti A, ali se oba ESP32 spajaju izravno na ThingsBoard (MQTT, *access token* uređaja); ESP32 senzora šalje i broj slobodnih mjesta |
-| ALPR | jedini servis izvan ThingsBoarda: uređaj u ThingsBoardu koji odgovara na RPC `readPlate`; radi na edge računalu ili na laptopu s ThingsBoardom |
+| ALPR | jedini servis izvan ThingsBoarda: uređaj u ThingsBoardu koji šalje telemetriju `vehiclePresent` (kamera vidi vozilo) i odgovara na RPC `readPlate`; radi na edge računalu ili na laptopu s ThingsBoardom |
 | MQTT transport | ugrađeni MQTT ThingsBoarda (port 1883); nije opći broker |
 | Rule engine | odluke o ulasku i izlasku, naplata, alarmi, RPC naredbe rampama |
 | Baza | telemetrija, atributi i alarmi; parkirne sesije su atributi asseta „Garaža“ |
@@ -73,7 +72,7 @@ flowchart LR
 | REST API, mobilna aplikacija | aplikacija samo čita analitiku |
 
 Sve odluke donosi ThingsBoard. Bez ThingsBoarda ili mreže ulaz i izlaz ne rade automatski, a rampe se mogu
-otvoriti samo tipkom na maketi. Firmware i dalje sam zatvara rampu i ne spušta je na vozilo.
+otvoriti samo tipkom na maketi. Firmware i dalje sam zatvara rampu 10 s nakon otvaranja.
 
 ## Tok ulaska
 
@@ -85,8 +84,8 @@ sequenceDiagram
   participant A as ALPR servis
   participant DB as Baza ThingsBoarda
   participant O as Operater (dashboard)
-  V->>R: dolazi do crte rampe (IR)
-  R->>TB: telemetrija vehiclePresent (ulaz)
+  V->>A: staje pred rampu (ulaz),<br/>kamera vidi pločicu
+  A->>TB: telemetrija vehiclePresent (ulaz)
   TB->>A: RPC readPlate (ulaz)
   A->>A: do 3 slike: detekcija,<br/>OCR, glasanje
   A-->>TB: odgovor: plate, ocrConfidence
@@ -103,8 +102,9 @@ sequenceDiagram
   else garaža puna ili vozilo već unutra
     TB->>DB: DENIED GARAGE_FULL<br/>ili ALREADY_INSIDE
   end
-  V->>R: prolazi (IR slobodan)
-  R->>R: zatvara rampu nakon 2 s
+  V->>A: prolazi, pločica izlazi iz kadra
+  A->>TB: telemetrija vehiclePresent false
+  TB->>R: nakon 2 s RPC close
 ```
 
 - Ručno odobravanje: gumb na dashboardu šalje rampi RPC `approve` s registracijom koju operater potvrdi ili
@@ -123,8 +123,8 @@ sequenceDiagram
   participant A as ALPR servis
   participant DB as Baza ThingsBoarda
   participant O as Operater (dashboard)
-  V->>R: dolazi na izlaz (IR)
-  R->>TB: telemetrija vehiclePresent (izlaz)
+  V->>A: staje pred rampu (izlaz),<br/>kamera vidi pločicu
+  A->>TB: telemetrija vehiclePresent (izlaz)
   TB->>A: RPC readPlate (izlaz)
   A-->>TB: odgovor: plate, ocrConfidence
   TB->>DB: traži aktivnu sesiju
@@ -139,8 +139,9 @@ sequenceDiagram
     TB->>DB: zatvori sesiju ako postoji
     TB->>R: RPC open (izlaz)
   end
-  V->>R: prolazi (IR slobodan)
-  R->>R: zatvara rampu nakon 2 s
+  V->>A: prolazi, pločica izlazi iz kadra
+  A->>TB: telemetrija vehiclePresent false
+  TB->>R: nakon 2 s RPC close
 ```
 
 - Skripta računa cijenu istim [pravilom naplate](model-podataka.md#pravilo-naplate) kao `SOFTWARE/baza`.

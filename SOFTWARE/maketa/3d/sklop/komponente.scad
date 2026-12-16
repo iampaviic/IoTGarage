@@ -58,15 +58,6 @@ module sg90() {
         translate([-11.4, -1.2 + i * 1.2, 4]) rotate([0, -90, 0]) cylinder(d = 1.1, h = 12, $fn = 8);
 }
 
-// FC-51 IR obstacle sensor standing in nosac_ir: PCB vertical (thin in X), IR LEDs at the top looking +X.
-module fc51() {
-    dio("pcb_plava") translate([-0.8, -7.25, 3]) cube([1.6, 14.5, 31.5]);
-    dio("bijela") translate([0.8, -2.5, 26]) cube([1, 5, 8]);
-    for (y = [-3.6, 3.6]) dio(y < 0 ? "bijela" : "crna")
-        translate([0.8, y, 30]) rotate([0, 90, 0]) { cylinder(d = 5, h = 5, $fn = 20); translate([0, 0, 5]) sphere(d = 5, $fn = 20); }
-    dio("servo") translate([-4.6, -3, 14]) cube([3.8, 6.5, 6.5]);                       // potentiometer
-}
-
 // USB webcam: body centred at the origin, base at z = 0, lens looking +Y.
 module usb_kamera() {
     dio("tamno_siva") hull() for (x = [-26, 26]) translate([x, 0, 11]) rotate([90, 0, 0])
@@ -78,16 +69,16 @@ module usb_kamera() {
     dio("led_zelena") translate([14, 9, 15]) sphere(d = 2, $fn = 12);
 }
 
-// WS2812 single-LED module (round PCB), LED looking +Y; lit = colour of the spot state.
-module led_ws2812(stanje = "led_zelena") {
-    dio("pcb_crna") rotate([-90, 0, 0]) cylinder(d = 10, h = 1.6, $fn = 24);
-    dio(stanje) translate([-2.5, 1.6, -2.5]) cube([5, 1.6, 5]);
-}
-
-// 5 mm LED looking +Y
-module led5(stanje) {
-    dio(stanje) rotate([-90, 0, 0]) { cylinder(d = 5, h = 5.5, $fn = 20); translate([0, 0, 5.5]) sphere(d = 5, $fn = 20); }
-    dio(stanje) rotate([-90, 0, 0]) cylinder(d = 5.8, h = 1, $fn = 20);
+// WS2812B LED strip, 60 LED/m, 10 mm wide, standing on edge: origin = start of the strip at its mid-height,
+// strip along +X, LEDs looking -Y. upaljene = [[index, colour group], ...]; every other LED is off.
+led_pitch = 1000 / 60;
+module led_traka(n, upaljene = []) {
+    dio("pcb_crna") translate([0, 0, -5]) cube([n * led_pitch, 1.6, 10]);
+    for (i = [0:n - 1]) {
+        hit = search(i, [for (u = upaljene) u[0]]);
+        translate([(i + 0.5) * led_pitch - 2.5, -1.6, -2.5])
+            dio(len(hit) > 0 ? upaljene[hit[0]][1] : "bijela") cube([5, 1.6, 5]);
+    }
 }
 
 // 6x6 tactile button with a 12x12 cap
@@ -110,15 +101,20 @@ module esp32_devkit() {
     for (x = [-17, -12]) dio("crna") translate([x, 9, z + 1.6]) cube([3, 3, 1.5]);     // EN / BOOT
 }
 
-// Raspberry Pi 4 (edge computer): origin = PCB corner at floor level, on 5 mm feet.
-module raspberry_pi() {
-    z = 5;
-    for (x = [3.5, 61.5]) for (y = [3.5, 52.5]) dio("crna") translate([x, y, 0]) cylinder(d = 5, h = z, $fn = 16);
-    dio("pcb_zelena") translate([0, 0, z]) cube([85, 56, 1.4]);
-    dio("srebrna") translate([65, 2, z + 1.4]) cube([21, 16, 13.5]);                   // ethernet
-    for (y = [22, 38]) dio("srebrna") translate([69, y, z + 1.4]) cube([17.5, 14.5, 16]); // USB
-    dio("srebrna") translate([22, 22, z + 1.4]) cube([15, 15, 2.4]);                   // SoC
-    dio("crna") translate([7, 50, z + 1.4]) cube([51, 5, 8.5]);                        // GPIO header
+// NVIDIA Jetson Orin Nano Developer Kit (edge computer), 100 x 79 x 21 mm: origin = carrier board corner at
+// floor level, on 4 mm feet; module with heatsink and fan on top, ports along the -Y edge.
+module jetson_orin_nano() {
+    z = 4;
+    for (x = [4, 96]) for (y = [4, 75]) dio("crna") translate([x, y, 0]) cylinder(d = 5, h = z, $fn = 16);
+    dio("pcb_crna") translate([0, 0, z]) cube([100, 79, 1.6]);
+    dio("tamno_siva") translate([15, 24, z + 1.6]) cube([70, 50, 9]);                 // module + heatsink
+    dio("crna") translate([50, 49, z + 10.6]) cylinder(d = 40, h = 5.4, $fn = 40);    // fan
+    dio("srebrna") translate([4, -1, z + 1.6]) cube([16, 21, 13.5]);                  // ethernet
+    for (x = [24, 41]) dio("srebrna") translate([x, -1, z + 1.6]) cube([15, 17.5, 15.5]);  // 2x2 USB 3.2
+    dio("crna") translate([59, -1, z + 1.6]) cube([16, 9, 6]);                        // DisplayPort
+    dio("srebrna") translate([79, -1, z + 1.6]) cube([9, 7, 3.5]);                    // USB-C
+    dio("crna") translate([92, -1, z + 7]) rotate([-90, 0, 0]) cylinder(d = 9, h = 13, $fn = 20);   // 19 V DC jack
+    dio("crna") translate([60, 74, z + 1.6]) cube([33, 5, 8.5]);                      // 40-pin header
 }
 
 // 5 V / 4 A power brick with rocker switch
@@ -168,14 +164,13 @@ module _demo() {
         text(t, size = 4.5, font = font, halign = "center");
     translate([0, 0, 12]) hc_sr04();                  label("HC-SR04", 0, -22);
     translate([60, 0, 0]) sg90();                     label("SG90", 60, -22);
-    translate([105, 0, 0]) fc51();                    label("FC-51", 105, -22);
-    translate([160, 0, 0]) usb_kamera();              label("USB kamera", 160, -22);
-    translate([225, 0, 5]) led_ws2812("led_crvena");  label("WS2812", 225, -22);
-    translate([265, 0, 5]) led5("led_zelena");        label("LED 5 mm", 265, -22);
-    translate([305, 0, 0]) tipkalo();                 label("tipkalo", 305, -22);
+    translate([125, 0, 0]) usb_kamera();              label("USB kamera", 125, -22);
+    translate([170, 0, 6]) led_traka(6, [[1, "led_crvena"], [4, "led_zelena"]]);
+                                                      label("WS2812B traka", 220, -22);
+    translate([300, 0, 0]) tipkalo();                 label("tipkalo", 300, -22);
     translate([25, -85, 0]) esp32_devkit();           label("ESP32 DevKit", 25, -112);
-    translate([80, -115, 0]) raspberry_pi();          label("Raspberry Pi", 122, -128);
-    translate([195, -105, 0]) napajanje();            label("napajanje 5 V", 225, -120);
+    translate([75, -135, 0]) jetson_orin_nano();      label("Jetson Orin Nano", 125, -148);
+    translate([200, -105, 0]) napajanje();            label("napajanje 5 V", 230, -120);
     translate([160, 95, 0]) autic();                  label("autic 1:24 s drzacem tablice", 160, 45);
 }
 if (demo) _demo();

@@ -4,7 +4,7 @@
 #define WIFI_SSID     "IoTGarage"
 #define WIFI_PASSWORD "change-me"
 
-// MQTT broker = the edge computer (Raspberry Pi / Jetson Nano) running Mosquitto
+// MQTT broker = the edge computer (Jetson Orin Nano) running Mosquitto
 #define MQTT_HOST     "192.168.1.10"
 #define MQTT_PORT     1883
 #define MQTT_USER     ""          // empty = anonymous

@@ -12,7 +12,7 @@ Svaki provedeni test = jedan redak (ne brisati stare – povijest pokazuje napre
 | 2026-10-21 | TC-R00 | SIM (g++ + Unity, pytest) | ✅ 7/7 + 6/6 | stroj stanja rampe C++ i Python | Claude |
 | 2026-10-21 | firmware build | Docker (PlatformIO, ESP32 Arduino core 2.0.6) | ✅ | senzori: RAM 13,8 %, flash 59,1 %; rampe: RAM 14,3 %, flash 60,8 %; **nije još isproban na pločici** | Claude |
 | 2026-10-21 | TC-A02 | SIM (sintetski skup) | ✅ | kontrolirani 100 % (150/150), teški 95,3 % (143/150), 0 lažno pozitivnih; **stvarne fotografije tek treba snimiti** | Claude |
-| 2026-10-21 | TC-A03 | SIM (x86 laptop) | ✅ | detekcija ~35 ms; detekcija + OCR ~0,7 s po slici (izmjeriti na Raspberry Pi) | Claude |
+| 2026-10-21 | TC-A03 | SIM (x86 laptop) | ✅ | detekcija ~35 ms; detekcija + OCR ~0,7 s po slici (izmjeriti na Jetson Orin Nanu) | Claude |
 | 2026-10-21 | TC-O01 / TC-O02 | SIM (sintetski skup) | ✅ | kontrolirani: 91,3 % točno, 68 % prihvaćeno iz prve slike, **0 pogrešno prihvaćenih**; teški: 78,7 % / 39,3 % / 0 | Claude |
 | 2026-10-21 | TC-O03 | SIM | ✅ | provjereno na svim kombinacijama statusa, pouzdanosti (0–1, korak 0,01), pokušaja, mjesta | Claude |
 | 2026-10-21 | TC-B01 – TC-B08 | SIM | ✅ | 30 testova baze i naplate | Claude |
@@ -26,9 +26,11 @@ Svaki provedeni test = jedan redak (ne brisati stare – povijest pokazuje napre
 | 2026-10-21 | TC-T04 | SIM + ThingsBoard | ✅ | RPC `open` na EntranceGate → rampa `OPENING → OPEN`; `approveExit` → `MANUAL_APPROVAL`, sesija zatvorena (pozvano preko REST API-ja, gumb u UI-ju još kliknuti) | Claude |
 | 2026-10-21 | TC-T06 | SIM + ThingsBoard | ✅ | nakon restarta kontejnera: dashboardi postoje, 183 točke povijesti `entry` postoje | Claude |
 | 2026-10-22 | sve automatske | SIM (Python 3.13) | ✅ prolaz | nakon reorganizacije repozitorija po uputama nastavnika: `pytest` iz mape `SOFTWARE` **145 passed** (uklj. e2e); svih 7 3D dijelova se renderira | Claude |
-| | TC-S01, S02, S04–S06 | HW | ⬜ | | Toma |
+| 2026-12-16 | sve automatske | SIM (Python 3.11, PlatformIO) | ✅ prolaz | nakon promjena (rampa bez IR-a i LED-ica, dolazak vozila javlja kamera, LED traka, Jetson Orin Nano, ugovor 1.1): `pytest` **160 passed** (uklj. e2e); TC-R00 7/7 (C++) + 7/7 (Python); TC-S03 8/8; oba firmwarea se prevode (rampe: flash 62,1 %, senzori: flash 60,4 %); 6 3D dijelova i sklop se renderiraju | Claude |
+| 2026-12-16 | TC-A04 | SIM (sintetske slike) | ✅ | dolazak nakon 3 slike, odlazak nakon 6; prazna traka nikad `true`; kratki ispad kamere ne mijenja stanje; e2e: rampa se zatvara (`VEHICLE_PASSED`) tek kad kamera izgubi vozilo; **ponoviti na maketi** | Claude |
+| | TC-S01, S02, S04–S07 | HW | ⬜ | | Toma |
 | | TC-R01 – R13 | HW | ⬜ | | Luka |
-| | TC-A01, A02 (stvarni skup) | HW | ⬜ | | Sven |
+| | TC-A01, A02 (stvarni skup), TC-A04 na maketi | HW | ⬜ | | Sven, Lukas |
 | | TC-O01, O02 (stvarni skup) | HW | ⬜ | | Lukas |
 | | TC-I01 – I16 na maketi | HW | ⬜ | | Lovro + svi |
 | | TC-T01, T05 | HW | ⬜ | | Anja |

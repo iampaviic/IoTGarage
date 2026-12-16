@@ -48,7 +48,8 @@ connectors:
     notes: ECHO 5 V u 3.3 V
     pinlabels: [ULAZ 5V, IZLAZ 3V3, GND]
   LED-TRAKA:
-    type: WS2812B x 6 (330 Ohm u DATA, 1000 uF na 5V)
+    type: WS2812B traka 60/m, 39 LED (330 Ohm u DATA, 1000 uF na 5V)
+    notes: svako mjesto pali jednu LED (sredina mjesta)
     pinlabels: [+5V, DIN, GND]
 cables:
   S-P01:

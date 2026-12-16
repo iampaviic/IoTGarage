@@ -33,6 +33,11 @@ def test_gate_ack_clears_timeout_flag():
     assert device == "EntranceGate" and values["stateCode"] == 2 and values["ackTimeout"] is False
 
 
+def test_camera_presence_goes_to_the_gate_device():
+    device, type_, _, values = Mapper().map("garage/alpr/entrance/presence", example("vehicle_presence"), 0)[0]
+    assert (device, type_, values) == ("EntranceGate", "Gate", {"vehiclePresent": True})
+
+
 def test_summary_decision_session_go_to_gateway():
     m = Mapper()
     for topic, name in (("garage/summary", "garage_summary"), ("garage/access/decision", "access_decision"),
@@ -106,3 +111,4 @@ def test_rpc_approve_entry_with_plate(bridge):
 
 def test_rpc_unknown_method(bridge):
     assert not bridge.handle_rpc("ExitGate", "fly", {})["success"]
+    assert not bridge.handle_rpc("ExitGate", "reset", {})["success"]  # the gate has no ERROR state any more

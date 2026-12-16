@@ -72,8 +72,7 @@ def test_exit_without_session_is_denied(system):
     sysm, drv = system
     d = drv.arrive("exit", "KA4321ZZ")
     assert (d["decision"], d["reason"]) == ("DENIED", "NO_ACTIVE_SESSION")
-    drv.presence("exit", False)
-    drv.vehicle_at("exit", None)
+    drv.leave("exit")
 
 
 def test_broken_sensor_is_not_counted_as_free(system):
@@ -83,6 +82,16 @@ def test_broken_sensor_is_not_counted_as_free(system):
     s = drv.wait_for(topics.GARAGE_SUMMARY, lambda p: p["unknownSpots"] >= 1, since=since)
     assert s["freeSpots"] + s["occupiedSpots"] + s["unknownSpots"] == s["totalSpots"]
     drv.spot("P04", False)
+
+
+def test_camera_presence_opens_and_closes_without_gate_sensor(system):
+    sysm, drv = system
+    since = drv.mark()
+    drv.drive_in("RI0913T")
+    seen = [p["vehiclePresent"] for _, t, p in drv.messages[since:] if t == topics.alpr_presence("entrance")]
+    assert seen == [True, False]
+    closes = [p for _, t, p in drv.messages[since:] if t == topics.gate_command("entrance") and p["command"] == "CLOSE"]
+    assert [c["reason"] for c in closes] == ["VEHICLE_PASSED"]
 
 
 def test_all_messages_follow_the_contract(system):

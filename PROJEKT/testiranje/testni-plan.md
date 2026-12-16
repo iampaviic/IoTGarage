@@ -19,7 +19,8 @@ Automatski testovi: `pytest` iz mape `SOFTWARE` (CI ih vrti na svakom PR-u).
 | TC-S01 | jedan senzor prepoznaje vozilo | H | serijski `cal`, stavi/makni autić | jasna razlika > 4 cm |
 | TC-S02 | 20× postavi/makni po mjestu | H | `tools/provjera_20x.py --all --cycles 20` | 20/20, točno 40 promjena po mjestu |
 | TC-S03 | filtar (medijan, histereza, potvrda) | A | `firmware/test` (`pio test -e native`) | 8/8 |
-| TC-S04 | neispravan senzor → UNKNOWN | A, H | odspoji ECHO jednog senzora | ≤ 1 s `UNKNOWN/TIMEOUT`, mjesto se ne broji kao slobodno, alarm |
+| TC-S04 | neispravan senzor → UNKNOWN | A, H | odspoji ECHO jednog senzora | ≤ 1 s `UNKNOWN/TIMEOUT`, mjesto se ne broji kao slobodno, alarm, ledica mjesta plava |
+| TC-S07 | ledica mjesta na LED traci | H | autić na svako mjesto redom | svijetli samo ledica na sredini tog mjesta: crveno zauzeto, zeleno slobodno |
 | TC-S05 | ponovno spajanje Wi-Fi/MQTT | H | ugasi router 30 s pa upali | ESP32 se vrati sam, ponovno objavi sva stanja |
 | TC-S06 | Last Will | H | isključi napajanje ESP32 | `online:false` u ≤ 45 s, mjesta `OFFLINE`, alarm "Uređaj nije dostupan" |
 
@@ -27,8 +28,8 @@ Automatski testovi: `pytest` iz mape `SOFTWARE` (CI ih vrti na svakom PR-u).
 
 | ID | test | tip | očekivano |
 |---|---|---|---|
-| TC-R00 | stroj stanja (C++ i Python) | A | `pio test -e native` 7/7, `pytest rampe/simulator` 6/6 |
-| TC-R01 – TC-R13 | otvaranje, zatvaranje, auto-zatvaranje, ne zatvara na vozilo, sigurnosno otvaranje, tipka, ERROR/reset, dvostruka naredba, nevaljana naredba, ispad MQTT-a, ispad edgea, restart, struja | H | [sigurnosni testovi rampi](sigurnosni-testovi-rampi.md) |
+| TC-R00 | stroj stanja (C++ i Python) | A | `pio test -e native` 7/7, `pytest rampe/simulator` 7/7 |
+| TC-R01 – TC-R13 | otvaranje, zatvaranje, automatsko zatvaranje, zatvaranje kad vozilo prođe, ne spušta se na vozilo koje kamera vidi, tipka, tipka dok se zatvara, dvostruka naredba, nevaljana naredba, ispad MQTT-a, ispad edgea, restart, struja | H | [sigurnosni testovi rampi](sigurnosni-testovi-rampi.md) |
 
 ## ALPR i OCR (Sven, Lukas)
 
@@ -37,6 +38,7 @@ Automatski testovi: `pytest` iz mape `SOFTWARE` (CI ih vrti na svakom PR-u).
 | TC-A01 | kamera snima vozilo | H | `capture_dataset.py` | pločica oštra i u kadru na graničniku |
 | TC-A02 | detekcija ≥ 90 % | A, H | `evaluate_detection.py dataset/real/<skup>` | ≥ 90 % na kontroliranom skupu |
 | TC-A03 | vrijeme obrade | A | izvještaj detekcije + OCR | detekcija < 200 ms, ukupno < 2 s na edge računalu |
+| TC-A04 | dolazak i odlazak vozila (kamera) | A, H | `edge/tests/test_presence.py`; na maketi 10 dolazaka po rampi, monitor `garage/alpr/<gate>/presence` | svaki dolazak `true` < 1 s, svaki prolazak `false`; prazna traka i parkirani autići nikad `true` |
 | TC-O01 | tablica točnosti OCR-a | A, H | `evaluate_ocr.py dataset/real/<skup>` | ≥ 90 % točno pročitano (bilo koja razina) |
 | TC-O02 | nema pogrešno prihvaćenih | A, H | isto | **0** pogrešno prihvaćenih |
 | TC-O03 | nikad otvaranje ispod praga | A | `SOFTWARE/edge/tests/test_decisions.py::test_never_opens_below_accept_threshold` | prolaz (sve kombinacije) |

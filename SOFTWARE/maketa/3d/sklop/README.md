@@ -1,19 +1,20 @@
 # 3D sklop cijele makete
 
-Cijela maketa u 3D-u: baza s oznakama, zidovi, most sa 6 HC-SR04 senzora i LED-icama mjesta, rampe sa SG90
-servima, IR senzori, mostovi kamera s USB kamerama, ESP32 čvorovi, tipkala, Raspberry Pi, napajanje i autići
+Cijela maketa u 3D-u: baza s oznakama, zidovi, most sa 6 HC-SR04 senzora i LED trakom, rampe sa SG90
+servima, mostovi kamera s USB kamerama, ESP32 čvorovi, tipkala, Jetson Orin Nano, napajanje i autići
 1:24 s pločicama. Isprintani dijelovi (narančasto) su isti `.scad` dijelovi iz [3d/](..). Sklop ih samo
 postavlja na mjesto, pa se svaka promjena dijela odmah vidi i u sklopu.
 
-Scena: auto čeka na ulazu (rampa zatvorena, crvena LED), auto izlazi kroz otvorenu izlaznu rampu (zelena LED),
-mjesta P02 i P05 su zauzeta (crvena LED na mostu).
+Scena: auto čeka na ulazu (rampa zatvorena), auto izlazi kroz otvorenu izlaznu rampu, mjesta P02 i P05 su
+zauzeta. Na LED traci uz rub mosta svijetli po jedna ledica na sredini svakog mjesta: crvena za zauzeto, zelena za
+slobodno.
 
 ![pregled](slike/sklop_pregled.png)
 
 | | |
 |---|---|
-| ![ulaz](slike/sklop_ulaz.png) ulaz: rampa zatvorena, IR senzor na crti rampe | ![izlaz](slike/sklop_izlaz.png) izlaz: rampa otvorena, auto na graničniku |
-| ![senzori](slike/sklop_senzori.png) most sa senzorima mjesta (zauzeto = crvena LED) | ![kamera](slike/sklop_kamera.png) kamera na nagibnoj pločici, M3 vijak kao os |
+| ![ulaz](slike/sklop_ulaz.png) ulaz: auto čeka na zaustavnoj crti, rampa zatvorena | ![izlaz](slike/sklop_izlaz.png) izlaz: rampa otvorena, auto na graničniku |
+| ![senzori](slike/sklop_senzori.png) most sa senzorima mjesta i LED traka (zauzeto = crvena ledica) | ![kamera](slike/sklop_kamera.png) kamera na nagibnoj pločici, M3 vijak kao os |
 | ![pogled iz ulazne kamere](slike/pogled_kamere_ulaz.png) **pogled iz ulazne kamere** | ![pogled iz izlazne kamere](slike/pogled_kamere_izlaz.png) **pogled iz izlazne kamere** |
 | ![tlocrt](slike/sklop_tlocrt.png) tlocrt | ![bez zidova](slike/sklop_bez_zidova.png) bez zidova, sa sjeverozapada |
 
@@ -31,7 +32,7 @@ mjesta P02 i P05 su zauzeta (crvena LED na mostu).
 |---|---|---|
 | `car_scale` | 24 | mjerilo autića, isto kao `alati/tlocrt.py --scale` |
 | `spots` | 6 | broj mjesta (`tlocrt.py --spots`) |
-| `occupied` | `[2, 5]` | zauzeta mjesta (autić + crvena LED) |
+| `occupied` | `[2, 5]` | zauzeta mjesta (autić + crvena ledica na traci) |
 | `exit_open` | `true` | izlazna rampa otvorena |
 | `show_walls`, `show_cars` | `true` | prikaz zidova i autića |
 

@@ -44,15 +44,17 @@ prođe, *Merge pull request*. Zatim svi rade `git checkout main && git pull`. Tk
 
 Priča jednog autića:
 
-1. Autić dođe do ulazne rampe i stane na graničnik. IR senzor na crti rampe ga vidi.
-2. ESP32 rampi javi "vozilo je na ulazu" preko Wi-Fi-ja (MQTT poruka).
-3. Na edge računalu (Raspberry Pi uz maketu) servis za kontrolu pristupa traži od ALPR-a da pročita registraciju.
-   ALPR uzme do 3 slike s USB kamere, pronađe pločicu i pročita znakove (OCR).
+1. Autić dođe do ulazne rampe i stane na graničnik. Ulazna kamera vidi njegovu pločicu.
+2. ALPR servis na edge računalu (Jetson Orin Nano uz maketu) stalno gleda kameru i javi "vozilo je na ulazu"
+   (MQTT poruka). Na rampi nema senzora.
+3. Servis za kontrolu pristupa traži od ALPR-a da pročita registraciju. ALPR uzme do 3 slike s kamere, pronađe
+   pločicu i pročita znakove (OCR).
 4. Ako je pouzdanost dovoljna, ima slobodnih mjesta i vozilo već nije unutra, kontrola pristupa javi `GRANTED`,
    otvori parkirnu sesiju u bazi (SQLite) i pošalje rampi naredbu "otvori".
-5. ESP32 rampi okrene servo i upali zelenu LED. Kad autić prođe, sam zatvori rampu nakon 2 s.
-6. Autić parkira na P03. Ultrazvučni senzor iznad mjesta to vidi, ESP32 senzora javi "P03 zauzeto" i LED na mjestu
-   postane crvena.
+5. ESP32 rampi okrene servo. Dok kamera vidi autić, rampa ostaje gore. Kad autić prođe i kamera ga više ne vidi,
+   kontrola pristupa nakon 2 s pošalje "zatvori".
+6. Autić parkira na P03. Ultrazvučni senzor iznad mjesta to vidi, ESP32 senzora javi "P03 zauzeto" i ledica tog
+   mjesta na LED traci postane crvena.
 7. Izlaz ide isto: kamera na izlazu, pronađena sesija, trajanje i cijena, rampa se otvara.
 8. Sve poruke idu i u ThingsBoard na laptopu: dashboard u stvarnom vremenu, povijest, alarmi i gumbi za ručno
    upravljanje. Mobilna aplikacija čita analitiku iz ThingsBoarda.
@@ -62,14 +64,14 @@ ThingsBoard ili internet ne rade, a ThingsBoard služi za nadzor i povijest. Det
 [arhitektura.md](../sustav/arhitektura.md).
 
 ```
- MAKETA                         EDGE RAČUNALO (Raspberry Pi)              LAPTOP
+ MAKETA                         EDGE RAČUNALO (Jetson Orin Nano)          LAPTOP
  ESP32 senzora (6 mjesta) ─┐    ┌ MQTT broker (Mosquitto) ┐               ThingsBoard (Docker)
- ESP32 rampi (2 rampe)  ───┼──► │ ALPR + OCR              │ ── bridge ──►  dashboardi, alarmi
- USB kamera ───────────────┘    │ kontrola pristupa       │                     │
+ ESP32 rampi (2 rampe)  ───┼──► │ ALPR + OCR, dolazak     │ ── bridge ──►  dashboardi, alarmi
+ 2 USB kamere ─────────────┘    │ kontrola pristupa       │                     │
                                 └ baza sesija (SQLite)    ┘               mobilna aplikacija
 ```
 
-U sustavu su tri vrste računala: dva ESP32 (mikrokontroleri na maketi), jedan Raspberry Pi (edge računalo uz
+U sustavu su tri vrste računala: dva ESP32 (mikrokontroleri na maketi), jedan Jetson Orin Nano (edge računalo uz
 maketu) i laptop (ThingsBoard, razvoj, dashboard na demonstraciji). Svi su spojeni na isti Wi-Fi router.
 
 ## 3. Rječnik
@@ -77,13 +79,13 @@ maketu) i laptop (ThingsBoard, razvoj, dashboard na demonstraciji). Svi su spoje
 | pojam | značenje |
 |---|---|
 | MQTT | jednostavan protokol za poruke: uređaj pošalje poruku na *temu*, a dobiju je svi koji su *pretplaćeni* na tu temu |
-| broker | "poštanski ured" za MQTT poruke; kod nas Mosquitto na Raspberry Piju, port 1883 |
+| broker | "poštanski ured" za MQTT poruke; kod nas Mosquitto na Jetson Orin Nanu, port 1883 |
 | tema (*topic*) | adresa poruke, npr. `garage/parking/spot/P03/telemetry` |
 | retained | broker pamti zadnju poruku teme i daje je svakom tko se spoji kasnije (koristimo za stanja) |
 | komunikacijski ugovor | popis svih tema i oblika poruka ([komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md)); monitor ugovora crveno označi svaku poruku koja ga krši |
 | ESP32 | mali mikrokontroler s Wi-Fi-jem; imamo dva, za senzore mjesta i za rampe |
 | firmware | program na ESP32 (C++); prevodi se i učitava s PlatformIO u VS Codeu |
-| edge računalo | računalo uz maketu koje donosi odluke (Raspberry Pi; Jetson Nano je rezerva) |
+| edge računalo | računalo uz maketu koje donosi odluke (NVIDIA Jetson Orin Nano) |
 | ALPR | automatsko prepoznavanje registracija: *detekcija* (gdje je pločica) i *OCR* (što na njoj piše) |
 | OCR | čitanje znakova sa slike; imamo dva motora (Tesseract i usporedba s predlošcima) koji glasaju |
 | pouzdanost (*confidence*) | broj 0–1 koji kaže koliko se čitanja slažu; pragovi za odluku su u [ugovoru](../sustav/komunikacijski-ugovor.md#pravila-odlučivanja) |
@@ -113,8 +115,7 @@ Leo (rizik R-11).
 
 | odluka | prijedlog | gdje |
 |---|---|---|
-| edge računalo | Raspberry Pi 4, Jetson Nano kao rezerva (D-004) | [odluke.md](odluke.md) |
-| jedna ili dvije kamere | počnite s jednom koja se premješta, druga (~20 €) ako budžet dopusti (D-007) | [odluke.md](odluke.md), [nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera) |
+| druga kamera | potrebna je, jer kamera javlja i dolazak vozila (D-007, D-012); do tada jedna premještana kamera i `presence: false` na rampi bez kamere | [odluke.md](odluke.md), [nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera) |
 | varijanta arhitekture A ili B | A, jer je napisana i testirana; B traži novi posao u ThingsBoardu | [varijanta-b.md](../sustav/varijanta-b.md) |
 | tko smije ući | `policy: open` (svaka valjana pločica) ili `allowlist` (samo s popisa) | `SOFTWARE/edge/edge.example.yaml` |
 | naplata | prijedlog D-009 | [model-podataka.md](../sustav/model-podataka.md#pravilo-naplate) |
@@ -168,18 +169,20 @@ upisane u predloške:
 
 | uređaj | adresa | gdje se upisuje |
 |---|---|---|
-| Raspberry Pi (edge, broker) | `192.168.1.10` | `MQTT_HOST` u `secrets.h` oba ESP32 |
-| laptop (ThingsBoard) | `192.168.1.20` | `TB_HOST` u `SOFTWARE/edge/deploy/.env` na Piju |
+| Jetson Orin Nano (edge, broker) | `192.168.1.10` | `MQTT_HOST` u `secrets.h` oba ESP32 |
+| laptop (ThingsBoard) | `192.168.1.20` | `TB_HOST` u `SOFTWARE/edge/deploy/.env` na Jetsonu |
 | ESP32 senzora, ESP32 rampi | bilo koja (DHCP) | |
 
 Ako router dijeli druge adrese (npr. `192.168.0.x`), koristi njih, ali iste u svim datotekama.
 
-### 6.2 Raspberry Pi (edge računalo)
+### 6.2 Jetson Orin Nano (edge računalo)
 
-1. Sustav: u [Raspberry Pi Imageru](https://www.raspberrypi.com/software/) odaberi *Raspberry Pi OS Lite (64-bit)*.
-   U *Edit settings* postavi hostname `garaza-edge`, korisnika `pi` s lozinkom, Wi-Fi routera makete i uključi SSH.
-   Zapiši sustav na microSD, umetni ga u Pi i uključi.
-2. S laptopa se spoji: `ssh pi@garaza-edge.local` (ili `ssh pi@192.168.1.10`).
+1. Sustav: JetPack 6 (Ubuntu 22.04) na microSD od barem 64 GB, prema NVIDIA uputama
+   [Jetson Orin Nano Developer Kit – Getting Started](https://developer.nvidia.com/embedded/learn/get-started-jetson-orin-nano-devkit)
+   (ako ploča ne podigne JetPack 6, iste upute opisuju ažuriranje firmwarea). Pri prvom pokretanju, s monitorom
+   (DisplayPort) i tipkovnicom, postavi korisnika `garage` s lozinkom i ime računala `garaza-edge`. Jetson spoji
+   kabelom na router makete (pouzdanije od Wi-Fi-ja). Napaja se svojim 19 V adapterom.
+2. S laptopa se spoji: `ssh garage@garaza-edge.local` (ili `ssh garage@192.168.1.10`).
 3. Docker:
    ```bash
    sudo apt update && sudo apt full-upgrade -y && sudo apt install -y git
@@ -195,9 +198,10 @@ Ako router dijeli druge adrese (npr. `192.168.0.x`), koristi njih, ali iste u sv
    cp edge/deploy/.env.example edge/deploy/.env
    nano edge/deploy/.env                               # TB_HOST = adresa laptopa s ThingsBoardom
    ```
-   U `edge.yaml` za početak ništa ne mijenjaj (jedna kamera `"0"`, `policy: open`, demo naplata). Datoteka mora
-   postojati prije pokretanja, inače Docker umjesto nje napravi praznu mapu.
-5. Pokretanje (prvi put gradi image, 10–30 min):
+   S obje kamere u `edge.yaml` za početak ništa ne mijenjaj (kamere `"0"` i `"2"`, `policy: open`, demo naplata).
+   S jednom kamerom vidi 6.6. Datoteka mora postojati prije pokretanja, inače Docker umjesto nje napravi praznu
+   mapu.
+5. Pokretanje (prvi put gradi image, 5–15 min):
    ```bash
    cd ~/IoTGarage/SOFTWARE/edge/deploy
    alias dc='docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml'
@@ -208,15 +212,15 @@ Ako router dijeli druge adrese (npr. `192.168.0.x`), koristi njih, ali iste u sv
    `alias` vrijedi do odjave. Da bude trajan, isti redak dodaj na kraj `~/.bashrc`. Naredbe `dc …` u ovom vodiču
    pokreću se iz mape `~/IoTGarage/SOFTWARE/edge/deploy`. Bez kamere, samo za probu, pokreni
    `docker compose -f docker-compose.edge.yml up -d --build` i ALPR će koristiti sintetske slike. Nakon restarta
-   Pija servisi se pokreću sami (`restart: unless-stopped`).
+   Jetsona servisi se pokreću sami (`restart: unless-stopped`).
 6. Provjera s laptopa: `python -m garage_contract.monitor --host 192.168.1.10`. Svakih 30 s stižu heartbeat poruke
-   servisa na Piju.
+   servisa na Jetsonu.
 7. Vrijeme bez interneta (opcionalno, D-011): `sudo apt install -y chrony`, u `/etc/chrony/chrony.conf` dodaj redak
    `allow 192.168.1.0/24` i pokreni `sudo systemctl restart chrony`. Zatim u `secrets.h` oba ESP32 postavi
-   `NTP_SERVER` na adresu Pija.
+   `NTP_SERVER` na adresu Jetsona.
 
 Nova verzija koda: `cd ~/IoTGarage && git pull && cd SOFTWARE/edge/deploy && dc up -d --build`.
-Pi uvijek gasi sa `sudo shutdown -h now`, jer naglo isključivanje može oštetiti microSD.
+Jetson uvijek gasi sa `sudo shutdown -h now`, jer naglo isključivanje može oštetiti microSD.
 
 ### 6.3 Laptop: ThingsBoard
 
@@ -224,9 +228,9 @@ Na laptopu koji ide na demonstraciju pokreni ThingsBoard kao u
 [INSTALL.md §4](../../SOFTWARE/INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram), a zatim:
 
 - da tlocrt na dashboardu odgovara maketi: `python provision/provision.py --positions ../maketa/nacrt/spots.json`;
-- bridge s Pija spaja se na laptop na port 1884; ako Windows pita za vatrozid, dopusti Docker na privatnoj mreži;
+- bridge s Jetsona spaja se na laptop na port 1884; ako Windows pita za vatrozid, dopusti Docker na privatnoj mreži;
 - za demonstraciju tajni token: `python provision/provision.py --token <tajna>`, isti `TB_GATEWAY_TOKEN` upiši u
-  `.env` na Piju i ondje pokreni `dc up -d`.
+  `.env` na Jetsonu i ondje pokreni `dc up -d`.
 
 Uspjeh: na dashboardu "Garaža – nadzor" uređaj *Garage-Edge* je aktivan i stižu podaci.
 
@@ -234,13 +238,13 @@ Uspjeh: na dashboardu "Garaža – nadzor" uređaj *Garage-Edge* je aktivan i st
 
 1. VS Code → *File* → *Open Folder* → `SOFTWARE/senzori/firmware`. PlatformIO sam prepozna projekt.
 2. Kopiraj `include/secrets.example.h` u `include/secrets.h` i upiši `WIFI_SSID`, `WIFI_PASSWORD`, `MQTT_HOST`
-   (adresa Pija) i `NTP_SERVER`. `secrets.h` se nikad ne komita.
+   (adresa Jetsona) i `NTP_SERVER`. `secrets.h` se nikad ne komita.
 3. Spoji ESP32 USB kabelom koji prenosi podatke, ne samo kabelom za punjenje.
 4. *Upload* (strelica → u donjoj traci PlatformIO-a) ili `pio run -t upload`. Ako zapne na `Connecting....___`,
    drži tipku BOOT na pločici dok upload ne krene.
 5. *Serial Monitor* (ikona utikača) ili `pio device monitor` (115200). Očekuješ:
    ```
-   IoT Garage spot sensors 0.1.0, 6 spots
+   IoT Garage spot sensors 0.2.0, 6 spots
    WiFi: connecting...
    MQTT: connecting to 192.168.1.10:1883
    MQTT: connected
@@ -249,32 +253,40 @@ Uspjeh: na dashboardu "Garaža – nadzor" uređaj *Garage-Edge* je aktivan i st
 6. Na laptopu `python -m garage_contract.monitor --host 192.168.1.10` prikazuje zelene poruke
    `garage/parking/spot/P01…P06/telemetry`.
 
-Pinovi i pragovi su u `include/config.h`. Pragovi se ondje upišu nakon kalibracije (korak H3 plana integracije).
+Pinovi, pragovi i indeksi ledica mjesta na LED traci (`SPOT_LED[]`) su u `include/config.h`. Pragovi se ondje
+upišu nakon kalibracije (korak H3 plana integracije).
 
 ### 6.5 ESP32 rampi
 
-Isto kao 6.4, u mapi `SOFTWARE/rampe/firmware`. U serijskom monitoru očekuješ `IoT Garage gates 0.1.0` i
-`MQTT: connected`. Naredbe su `open e`, `close e`, `reset e` i `status` (`x` umjesto `e` je izlazna rampa).
+Isto kao 6.4, u mapi `SOFTWARE/rampe/firmware`. U serijskom monitoru očekuješ `IoT Garage gates 0.2.0` i
+`MQTT: connected`. Naredbe su `open e`, `close e` i `status` (`x` umjesto `e` je izlazna rampa). Otvorena rampa se
+sama zatvori nakon 10 s.
 Kutovi serva (`closedAngle`, `openAngle`) su u `include/config.h`.
 
-### 6.6 Kamera
+### 6.6 Kamere
 
-1. Kamera je na mostu iznad trake, 200 mm iza crte rampe, s objektivom ~130 mm iznad poda. Gleda koso prema dolje na
-   pločicu autića koji stoji na graničniku ([nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera)).
-2. Uključi je u USB Raspberry Pija i provjeri: `ls /dev/video*` mora pokazati `/dev/video0`.
-3. Druga kamera je obično `/dev/video2`. Dodaj je u `docker-compose.camera.yml` (`devices`) i u `edge.yaml` za izlaz
-   postavi `camera: "2"` (upute su u komentarima `edge.example.yaml`).
+1. Svaka rampa ima svoju kameru na mostu iznad trake, 200 mm iza crte rampe, s objektivom ~130 mm iznad poda.
+   Gleda koso prema dolje na pločicu autića koji stoji na graničniku
+   ([nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera)). Kamera čita registraciju i javlja da je vozilo stiglo i
+   da je prošlo, jer na rampama nema senzora.
+2. Prvo uključi ulaznu kameru u USB Jetsona, pa izlaznu, i provjeri: `v4l2-ctl --list-devices` (paket
+   `v4l-utils`). Svaka kamera ima dva čvora, pa je ulazna obično `/dev/video0`, a izlazna `/dev/video2`. To su
+   zadane vrijednosti u `edge.example.yaml` i `docker-compose.camera.yml`.
+3. Samo jedna kamera: u `edge.yaml` u `gates` obriši oba retka `camera:` (koristi se `alpr.camera`), a rampi na kojoj
+   kamera nije stavi `presence: false`. U `docker-compose.camera.yml` obriši redak s `/dev/video2`.
 4. Svjetlo: LED traka s difuzorom iznad zone kamere i pločice na mat papiru, bez odsjaja.
+5. Provjera: autić na zaustavnoj crti → u monitoru `garage/alpr/entrance/presence` s `vehiclePresent: true`;
+   prazna traka → `false`. Ako kamera javlja vozilo bez autića, suzi joj područje (`roi` u `edge.yaml`).
 
 ### 6.7 Svaki put kad pališ sustav
 
-1. Upali router, zatim Raspberry Pi (servisi se pokrenu sami za ~1 min).
+1. Upali router, zatim Jetson Orin Nano (servisi se pokrenu sami za ~1 min).
 2. Na laptopu pokreni `docker compose up -d` u `SOFTWARE/thingsboard` i otvori dashboard.
 3. Uključi maketu sklopkom 5 V.
 4. Nakon ~30 s sva mjesta imaju boju, rampe su zatvorene, a broj slobodnih mjesta je točan.
 5. Proba: autić na ulaz, rampa se otvara, parkiraj, mjesto postane crveno.
 
-Gasi se obrnutim redom, Pi sa `sudo shutdown -h now`. Upute za operatera dashboarda su u
+Gasi se obrnutim redom, Jetson sa `sudo shutdown -h now`. Upute za operatera dashboarda su u
 [03-korisnicke-upute.md](../dokumentacija/03-korisnicke-upute.md), a za dan demonstracije u
 [demo-scenarij.md](../../PREZENTACIJA/demo-scenarij.md).
 
@@ -296,12 +308,14 @@ rokovima su u [plan-integracije.md](plan-integracije.md). Svaki tjedan s timom n
 | ESP32 se resetira kad se servo pomakne | pad napona | servo s adaptera, zajednička masa, kondenzator 1000 µF uz servo |
 | senzor uvijek `TIMEOUT` / `UNKNOWN` | ECHO nije spojen kroz djelitelj na pravi pin, senzor bez 5 V | provjeri pin u [shemi](../maketa/shema-spajanja.md), napon djelitelja, serijski `cal` |
 | mjesto treperi | senzor vidi zid ili nije okomit, pragovi preblizu | montaža, ponovno `kalibracija.py` |
-| IR javlja vozilo bez autića | vidi ruku rampe ili pod, previsoka osjetljivost | potenciometar na FC-51, položaj senzora |
+| autić stoji pred rampom, a ništa se ne događa | kamera ne vidi pločicu (kadar, fokus, svjetlo) ili rampa ima `presence: false` | u monitoru nema `alpr/<gate>/presence true`; provjeri kadar i `edge.yaml`; do popravka tipka na rampi ili gumb na dashboardu |
+| rampa se otvara bez autića / čitanje se pokreće samo od sebe | kamera vidi parkirani autić, susjednu traku ili pločicu na stolu | suzi `roi` te kamere u `edge.yaml`, povećaj `alpr.presence.min_confidence` |
+| rampa se spusti dok je autić ispod nje | autić je zastao, a kamera ga više ne vidi | gurni autić bez zastajanja; ako se ponavlja, pomakni zaustavnu crtu ili kameru da gubi pločicu kasnije (R-17) |
 | rampa se ne otvara iako je registracija pročitana | odluka nije `GRANTED` | u monitoru pogledaj razlog u `access/decision` (`GARAGE_FULL`, `ALREADY_INSIDE`, `RETRY`, `MANUAL_REQUIRED`) |
 | uvijek `RETRY` / `MANUAL_REQUIRED` | mutna slika, odsjaj, loše svjetlo, pločica nije ispisana na 100 % | fokus i udaljenost kamere, mat papir, difuzor, graničnik kotača |
-| na Piju se `edge` ruši odmah nakon starta | `edge.yaml` ne postoji (Docker napravi mapu) ili kamera nije `/dev/video0` | `ls ~/IoTGarage/SOFTWARE/edge/edge.yaml`, `ls /dev/video*`, `dc logs edge` |
-| ThingsBoard ne dobiva ništa s Pija | kriva `TB_HOST` adresa, vatrozid laptopa, token se ne slaže | `.env` na Piju, port 1884 na laptopu, isti token u `provision.py --token` i `TB_GATEWAY_TOKEN`; `dc logs tb-bridge` |
-| gumbi na dashboardu ne rade ništa | bridge ili edge servis ne rade | `dc ps` na Piju |
+| na Jetsonu se `edge` ruši odmah nakon starta | `edge.yaml` ne postoji (Docker napravi mapu) ili kamera iz `edge.yaml` nije spojena | `ls ~/IoTGarage/SOFTWARE/edge/edge.yaml`, `v4l2-ctl --list-devices`, `dc logs edge`; s jednom kamerom vidi 6.6 |
+| ThingsBoard ne dobiva ništa s Jetsona | kriva `TB_HOST` adresa, vatrozid laptopa, token se ne slaže | `.env` na Jetsonu, port 1884 na laptopu, isti token u `provision.py --token` i `TB_GATEWAY_TOKEN`; `dc logs tb-bridge` |
+| gumbi na dashboardu ne rade ništa | bridge ili edge servis ne rade | `dc ps` na Jetsonu |
 | `pytest` ili `simulacija.py` ne rade na laptopu | `.venv` nije aktiviran ili ne radiš iz mape `SOFTWARE` | `cd IoTGarage/SOFTWARE`, aktiviraj `.venv` |
 | `tesseract` / `mosquitto` "not recognized" (Windows) | nisu u PATH-u | dodaj mape u PATH, otvori novi terminal |
 

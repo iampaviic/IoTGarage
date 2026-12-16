@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "vehicle_presence",
+  "title": "Vehicle in front of the barrier (camera)",
+  "description": "Topic garage/alpr/{gate}/presence (retained). The ALPR service watches each gate's camera and publishes on every change: a plate in the frame = a vehicle at the gate (stop line or under the barrier). Replaces a sensor at the barrier: access control starts the ALPR reading on true and closes the barrier after false.",
+  "type": "object",
+  "required": ["gate", "vehiclePresent", "timestamp"],
+  "properties": {
+    "gate": {"enum": ["ENTRANCE", "EXIT"]},
+    "vehiclePresent": {"type": "boolean"},
+    "cameraId": {"type": "string"},
+    "detectionConfidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "plate detector score of the last frame that changed the state"},
+    "timestamp": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"}
+  }
+}

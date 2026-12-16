@@ -1,7 +1,11 @@
-"""ALPR service: on every trigger take frames, find the plate, read it, publish.
+"""ALPR service: watches the gates with the cameras and reads plates on request.
 
+    camera, every 0.25 s        ->  PlateDetector -> garage/alpr/<gate>/presence (retained, on change)
     garage/alpr/<gate>/trigger  ->  capture -> PlateDetector -> PlateReader
                                 ->  garage/alpr/<gate>/event
+
+The gate has no vehicle sensor: a plate in the camera frame means a vehicle at
+the stop line or under the barrier (PresenceWatcher, a "virtual induction loop").
 
 Frame sources
   camera  USB camera(s); one shared camera can serve both gates with a ROI each
@@ -21,7 +25,7 @@ import os
 import random
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -41,6 +45,11 @@ log = logging.getLogger(__name__)
 class FrameSource:
     def frame(self, gate: str) -> np.ndarray:
         raise NotImplementedError
+
+    def presence(self, gate: str) -> Optional[bool]:
+        """Sources that know the truth (the simulation) answer directly; a camera returns None
+        and PresenceWatcher looks for a plate in a frame instead."""
+        return None
 
     def close(self) -> None:
         pass
@@ -97,6 +106,11 @@ class SimCameraSource(FrameSource):
         with self._lock:
             self.vehicles[topics.segment(topic, 3)] = msg or {}
 
+    def presence(self, gate: str) -> Optional[bool]:
+        # rendering + detecting synthetic frames 4x per second would only slow the simulation down
+        with self._lock:
+            return bool((self.vehicles.get(gate) or {}).get("plate"))
+
     def frame(self, gate: str) -> np.ndarray:
         from plate_detector.synth import SceneParams, render_scene
 
@@ -107,6 +121,100 @@ class SimCameraSource(FrameSource):
         if not plate:
             return render_scene(rng=self.rng, params=params, with_plate=False).image
         return render_scene(plate=plate, rng=self.rng, params=params, quality=v.get("quality", "good")).image
+
+
+# ------------------------------------------------------------------ presence
+class PresenceWatcher:
+    """Virtual induction loop: the camera tells whether a vehicle is at the gate.
+
+    Every interval_s the watcher looks at each watched gate: a plate in the frame
+    (detector score >= min_confidence) is a hit. on_frames hits in a row -> vehicle
+    present, off_frames misses in a row -> vehicle gone. Every change is published
+    (retained) on garage/alpr/<gate>/presence. Access control starts the reading when
+    a vehicle arrives, keeps the barrier open while it is seen and closes the barrier
+    after it is gone. Only the plate detector runs here (fast); OCR runs on triggers.
+    """
+
+    def __init__(self, cfg: EdgeConfig, source: FrameSource, publish,
+                 detector: Optional[PlateDetector] = None) -> None:
+        self.cfg = cfg
+        self.pc = cfg.alpr.presence
+        self.source = source
+        self.publish = publish
+        self.detector = detector or PlateDetector()
+        self.gates = self._watched_gates()
+        self.present: Dict[str, Optional[bool]] = {g: None for g in self.gates}   # None = not decided yet
+        self._hits = {g: 0 for g in self.gates}
+        self._misses = {g: 0 for g in self.gates}
+        self._camera_ok = {g: True for g in self.gates}
+
+    def _watched_gates(self) -> List[str]:
+        gates, seen = [], {}
+        for gate, gc in self.cfg.alpr.gates.items():
+            if not gc.presence:
+                continue
+            view = (gc.camera if gc.camera is not None else self.cfg.alpr.camera, gc.roi)
+            if self.cfg.alpr.source == "camera" and view in seen:
+                # one camera, same part of the frame: it cannot tell which gate the vehicle is at
+                log.warning("gates %s and %s share camera %s: watching only %s for vehicles "
+                            "(set `presence: false` on the gate the camera is not at, or give each gate "
+                            "its own camera)", seen[view], gate, view[0], seen[view])
+                continue
+            seen[view] = gate
+            gates.append(gate)
+        return gates
+
+    def look(self, gate: str) -> Tuple[Optional[bool], float]:
+        """One observation: (vehicle seen?, detector score); (None, 0) if the camera failed."""
+        truth = self.source.presence(gate)
+        if truth is not None:
+            return truth, 1.0 if truth else 0.0
+        try:
+            frame = self.source.frame(gate)
+        except Exception as e:
+            if self._camera_ok[gate]:
+                log.error("presence: camera error on %s: %s", gate, e)
+            self._camera_ok[gate] = False
+            return None, 0.0
+        self._camera_ok[gate] = True
+        det = self.detector.detect(frame, roi=self.cfg.alpr.gates[gate].roi)
+        return det.found and det.confidence >= self.pc.min_confidence, float(det.confidence)
+
+    def step(self, gate: str) -> Optional[bool]:
+        """Look once and publish if the debounced state changed; returns the current state."""
+        hit, conf = self.look(gate)
+        if hit is None:
+            return self.present[gate]  # camera failed: keep the last state
+        if hit:
+            self._hits[gate] += 1
+            self._misses[gate] = 0
+        else:
+            self._misses[gate] += 1
+            self._hits[gate] = 0
+        now = self.present[gate]
+        if now is not True and self._hits[gate] >= self.pc.on_frames:
+            self._set(gate, True, conf)
+        elif now is not False and self._misses[gate] >= self.pc.off_frames:
+            self._set(gate, False, conf)
+        return self.present[gate]
+
+    def _set(self, gate: str, present: bool, conf: float) -> None:
+        self.present[gate] = present
+        log.info("presence %s: %s (detection %.2f)", gate, "vehicle" if present else "empty", conf)
+        self.publish(topics.alpr_presence(gate), {
+            "gate": topics.GATE_TO_PAYLOAD[gate], "vehiclePresent": present,
+            "cameraId": self.cfg.alpr.gates[gate].camera_id, "detectionConfidence": round(conf, 3),
+            "timestamp": utc_now_iso()}, True)
+
+    def run(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            t0 = time.monotonic()
+            for gate in self.gates:
+                try:
+                    self.step(gate)
+                except Exception:
+                    log.exception("presence check failed on %s", gate)
+            stop.wait(max(0.0, self.pc.interval_s - (time.monotonic() - t0)))
 
 
 # ------------------------------------------------------------------ service

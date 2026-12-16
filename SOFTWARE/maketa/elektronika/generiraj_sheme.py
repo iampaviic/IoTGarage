@@ -19,11 +19,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "wireviz")
 
 SPOTS = [("P01", 23, 36), ("P02", 22, 39), ("P03", 21, 34), ("P04", 19, 35), ("P05", 18, 32), ("P06", 5, 33)]
-GATES = [  # name, label, servo, ir, red, green, button
-    ("UL", "ulaz", 13, 34, 25, 26, 18),
-    ("IZ", "izlaz", 14, 35, 27, 33, 19),
+GATES = [  # name, label, servo, button (no sensor and no lights at the barrier: the camera sees the vehicle)
+    ("UL", "ulaz", 13, 18),
+    ("IZ", "izlaz", 14, 19),
 ]
 LED_STRIP_PIN = 25
+LED_COUNT = 39  # WS2812B 60 LED/m along the sensor bridge; each spot lights one LED (SPOT_LED in config.h)
 BUZZER_PIN = 23
 
 
@@ -49,7 +50,8 @@ def sensor_node() -> str:
               "    type: djelitelj 1k/2k",
               "    notes: ECHO 5 V u 3.3 V",
               "    pinlabels: [ULAZ 5V, IZLAZ 3V3, GND]"]
-    y += ["  LED-TRAKA:", "    type: WS2812B x %d (330 Ohm u DATA, 1000 uF na 5V)" % len(SPOTS),
+    y += ["  LED-TRAKA:", "    type: WS2812B traka 60/m, %d LED (330 Ohm u DATA, 1000 uF na 5V)" % LED_COUNT,
+          "    notes: svako mjesto pali jednu LED (sredina mjesta)",
           "    pinlabels: [+5V, DIN, GND]"]
     y += ["cables:"]
     for spot, _, _ in SPOTS:
@@ -74,8 +76,8 @@ def sensor_node() -> str:
 
 def gate_node() -> str:
     pins = ["5V", "GND", "3V3"]
-    for _, _, servo, ir, red, green, btn in GATES:
-        pins += ["GPIO%d" % p for p in (servo, ir, red, green, btn)]
+    for _, _, servo, btn in GATES:
+        pins += ["GPIO%d" % p for p in (servo, btn)]
     pins += ["GPIO%d" % BUZZER_PIN]
     y = ["connectors:",
          "  ESP32-R:",
@@ -86,27 +88,18 @@ def gate_node() -> str:
          "    pinlabels: [+5V, GND]"]
     for name, label, *_ in GATES:
         y += ["  SERVO-%s:" % name, "    type: SG90 (%s)" % label, "    pinlabels: [PWM, +5V, GND]",
-              "  IR-%s:" % name, "    type: FC-51 (%s) - napajati s 3.3 V!" % label, "    pinlabels: [VCC, GND, OUT]",
-              "  SVJ-%s:" % name, "    type: LED crvena+zelena s 220 Ohm (%s)" % label,
-              "    pinlabels: [CRVENA, ZELENA, GND]",
               "  TIPKA-%s:" % name, "    type: tipkalo rucno otvaranje (%s)" % label, "    pinlabels: [A, B]"]
     y += ["  ZUJALICA:", "    type: aktivna zujalica 3.3 V (opcionalno)", "    pinlabels: [+, '-']"]
     y += ["cables:"]
     for name, *_ in GATES:
         y += ["  R-%s-SERVO:" % name, "    wirecount: 3", "    colors: [OG, RD, BN]", "    length: 0.4",
-              "  R-%s-IR:" % name, "    wirecount: 3", "    colors: [RD, BK, YE]", "    length: 0.4",
-              "  R-%s-SVJ:" % name, "    wirecount: 3", "    colors: [RD, GN, BK]", "    length: 0.4",
               "  R-%s-TIPKA:" % name, "    wirecount: 2", "    colors: [WH, BK]", "    length: 0.4"]
     y += ["  R-PWR:", "    wirecount: 2", "    colors: [RD, BK]", "    length: 0.3",
           "  R-ZUJ:", "    wirecount: 2", "    colors: [RD, BK]", "    length: 0.2"]
     y += ["connections:"]
-    for name, _, servo, ir, red, green, btn in GATES:
+    for name, _, servo, btn in GATES:
         y += ["  -", "    - ESP32-R: [GPIO%d]" % servo, "    - R-%s-SERVO: [1]" % name, "    - SERVO-%s: [PWM]" % name,
               "  -", "    - NAPAJANJE: [1, 2]", "    - R-%s-SERVO: [2, 3]" % name, "    - SERVO-%s: [+5V, GND]" % name,
-              "  -", "    - ESP32-R: [3V3, GND, GPIO%d]" % ir, "    - R-%s-IR: [1, 2, 3]" % name,
-              "    - IR-%s: [VCC, GND, OUT]" % name,
-              "  -", "    - ESP32-R: [GPIO%d, GPIO%d, GND]" % (red, green), "    - R-%s-SVJ: [1, 2, 3]" % name,
-              "    - SVJ-%s: [CRVENA, ZELENA, GND]" % name,
               "  -", "    - ESP32-R: [GPIO%d, GND]" % btn, "    - R-%s-TIPKA: [1, 2]" % name,
               "    - TIPKA-%s: [A, B]" % name]
     y += ["  -", "    - NAPAJANJE: [1, 2]", "    - R-PWR: [1, 2]", "    - ESP32-R: [5V, GND]",

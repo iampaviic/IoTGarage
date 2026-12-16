@@ -7,6 +7,7 @@ Gateway MQTT API: one connection carries the data of all garage devices.
     local topic                          ThingsBoard device (type)
     garage/parking/spot/P01/telemetry -> ParkingSpot-01 (ParkingSpot)
     garage/gate/entrance/state        -> EntranceGate   (Gate)
+    garage/alpr/entrance/presence     -> EntranceGate   (Gate: vehiclePresent, seen by the camera)
     garage/alpr/entrance/event        -> ALPR-Entrance  (ALPR)
     garage/summary, access/decision,
     session/event, system/alert       -> Garage-Edge    (GarageEdge, the gateway itself)
@@ -23,7 +24,7 @@ from garage_contract.timeutil import parse_iso, to_epoch_ms
 GATEWAY_NAME = "Garage-Edge"
 GATE_DEVICES = {"entrance": "EntranceGate", "exit": "ExitGate"}
 ALPR_DEVICES = {"entrance": "ALPR-Entrance", "exit": "ALPR-Exit"}
-GATE_STATE_CODE = {"CLOSED": 0, "OPENING": 1, "OPEN": 2, "CLOSING": 3, "ERROR": 4}
+GATE_STATE_CODE = {"CLOSED": 0, "OPENING": 1, "OPEN": 2, "CLOSING": 3}
 SPOT_STATE_CODE = {"FREE": 0, "OCCUPIED": 1, "UNKNOWN": -1}
 
 # (device name or None for the gateway itself, device type, telemetry values)
@@ -66,13 +67,16 @@ class Mapper:
 
         elif parts[:2] == ["garage", "gate"] and parts[-1] == "state" and parts[2] in GATE_DEVICES:
             values = {"state": msg.get("state"), "stateCode": GATE_STATE_CODE.get(msg.get("state"), -1),
-                      "vehiclePresent": msg.get("vehiclePresent"), "lastSource": msg.get("source")}
+                      "lastSource": msg.get("source")}
             if msg.get("requestId"):
                 values.update(lastRequestId=msg["requestId"], lastCommandSuccess=msg.get("success"),
                               lastCommandReason=msg.get("reason"))
                 if msg.get("success"):
                     values["ackTimeout"] = False
             out.append((GATE_DEVICES[parts[2]], "Gate", ts, values))
+
+        elif parts[:2] == ["garage", "alpr"] and parts[-1] == "presence" and parts[2] in GATE_DEVICES:
+            out.append((GATE_DEVICES[parts[2]], "Gate", ts, {"vehiclePresent": msg.get("vehiclePresent")}))
 
         elif parts[:2] == ["garage", "alpr"] and parts[-1] == "event" and parts[2] in ALPR_DEVICES:
             out.append((ALPR_DEVICES[parts[2]], "ALPR", ts, {

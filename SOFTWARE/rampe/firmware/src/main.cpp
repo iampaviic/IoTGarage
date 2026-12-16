@@ -1,11 +1,12 @@
-// Entrance + exit barrier node (ESP32, 2x SG90 servo, 2x IR sensor), owner: Luka
+// Entrance + exit barrier node (ESP32, 2x SG90 servo, 2x button, buzzer), owner: Luka
 //
-// Subscribes  garage/gate/<entrance|exit>/command   {"requestId","command":"OPEN|CLOSE|RESET",...}
+// Subscribes  garage/gate/<entrance|exit>/command   {"requestId","command":"OPEN|CLOSE",...}
 // Publishes   garage/gate/<gate>/state (retained)  on every change, as command ack, every 30 s
-// The state machine (lib/GateLogic) runs locally: auto close, safety reverse, buttons and LEDs
-// keep working when Wi-Fi, MQTT or the edge computer are down.
+// No vehicle sensor and no lights at the barrier: the edge computer sees the vehicle with the
+// camera and decides when to open and close. The state machine (lib/GateLogic) runs locally:
+// the buttons and the auto close keep working when Wi-Fi, MQTT or the edge computer are down.
 //
-// Serial commands: "open e|x", "close e|x", "reset e|x", "status"
+// Serial commands: "open e|x", "close e|x", "status"
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <ESP32Servo.h>
@@ -26,11 +27,8 @@ struct GateRuntime {
     GateController ctrl;
     Servo servo;
     float angle;
-    bool irStable, irRaw;
-    uint32_t irChangedMs;
     bool btnStable, btnRaw;
-    uint32_t btnChangedMs, btnPressedMs;
-    bool btnLongDone;
+    uint32_t btnChangedMs;
 };
 
 WiFiClient wifiClient;
@@ -57,14 +55,12 @@ void putTimestamp(JsonDocument& doc) {
 
 void publishState(uint8_t i, const GateEvent* ev, const char* source) {
     GateRuntime& g = gates[i];
-    Serial.printf("[%s] %s present=%d %s %s\n", GATES[i].name, GateController::stateName(ev ? ev->state : g.ctrl.state()),
-                  ev ? ev->vehiclePresent : g.ctrl.vehiclePresent(), ev && ev->requestId[0] ? ev->requestId : "",
-                  ev && ev->reason ? ev->reason : "");
+    Serial.printf("[%s] %s %s %s\n", GATES[i].name, GateController::stateName(ev ? ev->state : g.ctrl.state()),
+                  ev && ev->requestId[0] ? ev->requestId : "", ev && ev->reason ? ev->reason : "");
     if (!mqtt.connected()) return;
     JsonDocument doc;
     doc["gate"] = GATES[i].payloadName;
     doc["state"] = GateController::stateName(ev ? ev->state : g.ctrl.state());
-    doc["vehiclePresent"] = ev ? ev->vehiclePresent : g.ctrl.vehiclePresent();
     if (ev && ev->requestId[0]) doc["requestId"] = ev->requestId;
     else doc["requestId"] = nullptr;
     doc["success"] = ev ? ev->success : true;
@@ -136,48 +132,25 @@ void ensureConnections() {
     publishHeartbeat();
 }
 
-void readInputs(uint8_t i, uint32_t now) {
+void readButton(uint8_t i, uint32_t now) {
     GateRuntime& g = gates[i];
-    bool ir = digitalRead(GATES[i].irPin) == (IR_ACTIVE_LOW ? LOW : HIGH);
-    if (ir != g.irRaw) {
-        g.irRaw = ir;
-        g.irChangedMs = now;
-    } else if (ir != g.irStable && now - g.irChangedMs >= IR_DEBOUNCE_MS) {
-        g.irStable = ir;
-        g.ctrl.setVehicle(ir, now);
-    }
     bool pressed = digitalRead(GATES[i].buttonPin) == LOW;
     if (pressed != g.btnRaw) {
         g.btnRaw = pressed;
         g.btnChangedMs = now;
     } else if (pressed != g.btnStable && now - g.btnChangedMs >= BUTTON_DEBOUNCE_MS) {
         g.btnStable = pressed;
-        if (pressed) {
-            g.btnPressedMs = now;
-            g.btnLongDone = false;
-            g.ctrl.button(now);
-        }
-    }
-    if (g.btnStable && !g.btnLongDone && now - g.btnPressedMs >= BUTTON_RESET_MS) {
-        g.btnLongDone = true;
-        g.ctrl.resetButton(now);
+        if (pressed) g.ctrl.button(now);
     }
 }
 
-void driveOutputs(uint8_t i, uint32_t now, uint32_t dtMs) {
+void driveServo(uint8_t i, uint32_t dtMs) {
     GateRuntime& g = gates[i];
     float target = g.ctrl.targetOpen() ? GATES[i].openAngle : GATES[i].closedAngle;
-    if (g.ctrl.state() != GateState::Error) {
-        float step = SERVO_DEG_PER_S * dtMs / 1000.0f;
-        if (fabsf(target - g.angle) <= step) g.angle = target;
-        else g.angle += target > g.angle ? step : -step;
-        g.servo.write((int)roundf(g.angle));
-    }
-    GateState s = g.ctrl.state();
-    bool blink = (now / 250) % 2;
-    digitalWrite(GATES[i].ledGreenPin, s == GateState::Open || (s == GateState::Opening && blink));
-    digitalWrite(GATES[i].ledRedPin, s == GateState::Closed || s == GateState::Closing ||
-                                         (s == GateState::Error && blink) || (s == GateState::Opening && !blink));
+    float step = SERVO_DEG_PER_S * dtMs / 1000.0f;
+    if (fabsf(target - g.angle) <= step) g.angle = target;
+    else g.angle += target > g.angle ? step : -step;
+    g.servo.write((int)roundf(g.angle));
 }
 
 void handleSerial() {
@@ -195,9 +168,8 @@ void handleSerial() {
         if (sscanf(line, "%7s %c", cmd, &which) >= 1) {
             if (!strcmp(cmd, "status")) {
                 for (uint8_t i = 0; i < 2; i++)
-                    Serial.printf("%s %s present=%d angle=%.0f\n", GATES[i].name,
-                                  GateController::stateName(gates[i].ctrl.state()), gates[i].ctrl.vehiclePresent(),
-                                  gates[i].angle);
+                    Serial.printf("%s %s angle=%.0f\n", GATES[i].name,
+                                  GateController::stateName(gates[i].ctrl.state()), gates[i].angle);
                 continue;
             }
             uint8_t i = which == 'x' ? 1 : 0;
@@ -216,26 +188,19 @@ void setup() {
     snprintf(statusTopic, sizeof statusTopic, "garage/system/status/%s", DEVICE_ID);
     GateTiming t;
     t.moveMs = GATE_MOVE_MS;
-    t.closeAfterPassMs = CLOSE_AFTER_PASS_MS;
     t.autoCloseMs = AUTO_CLOSE_MS;
-    t.maxReversals = MAX_REVERSALS;
     ESP32PWM::allocateTimer(0);
     ESP32PWM::allocateTimer(1);
     for (uint8_t i = 0; i < 2; i++) {
         GateRuntime& g = gates[i];
         g.ctrl = GateController(t);
-        pinMode(GATES[i].irPin, INPUT);  // GPIO 34/35 have no pull-up: FC-51 drives the line itself
         pinMode(GATES[i].buttonPin, INPUT_PULLUP);
-        pinMode(GATES[i].ledRedPin, OUTPUT);
-        pinMode(GATES[i].ledGreenPin, OUTPUT);
         g.servo.setPeriodHertz(50);
         g.servo.attach(GATES[i].servoPin, 500, 2400);
         g.angle = GATES[i].closedAngle;
         g.servo.write(GATES[i].closedAngle);
-        g.irRaw = g.irStable = false;
         g.btnRaw = g.btnStable = false;
-        g.irChangedMs = g.btnChangedMs = g.btnPressedMs = 0;
-        g.btnLongDone = true;
+        g.btnChangedMs = 0;
     }
     if (BUZZER_PIN) pinMode(BUZZER_PIN, OUTPUT);
     WiFi.mode(WIFI_STA);
@@ -257,14 +222,14 @@ void loop() {
     uint32_t dt = now - lastLoopMs;
     lastLoopMs = now;
     for (uint8_t i = 0; i < 2; i++) {
-        readInputs(i, now);
+        readButton(i, now);
         gates[i].ctrl.tick(now);
         GateEvent ev;
         while (gates[i].ctrl.popEvent(ev)) {
             publishState(i, &ev, ev.source);
             if (ev.state == GateState::Closing && BUZZER_PIN) beepUntil = now + 150;
         }
-        driveOutputs(i, now, dt);
+        driveServo(i, dt);
     }
     if (BUZZER_PIN) digitalWrite(BUZZER_PIN, now < beepUntil);
     if (now - lastPeriodicMs >= PERIODIC_STATE_MS) {

@@ -19,4 +19,5 @@ GDPR-u). Iako maketa ne obrađuje stvarne osobe, sustav je napravljen prema nač
 - ESP32: lozinke samo u `secrets.h` (ne komita se)
 - ThingsBoard: promijeniti `tenant@thingsboard.org` lozinku, tajni `TB_GATEWAY_TOKEN`
 - Wi-Fi: zasebna mreža za maketu (WPA2)
-- Fizička sigurnost rampe: ne zatvara se na vozilo, nakon 3 sigurnosna otvaranja ide u ERROR (ostaje gore)
+- Fizička sigurnost rampe: nema senzora; dok kamera vidi pušteno vozilo, edge drži rampu gore, a zatvara je tek
+  2 s nakon što ga kamera izgubi. Na maketi je to dovoljno (slab servo), u stvarnoj garaži treba petlja ili fotoćelija

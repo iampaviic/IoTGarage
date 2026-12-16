@@ -10,14 +10,14 @@ iz [testnog plana](../testiranje/testni-plan.md). Status ažurira Patrik na tjed
 | FR-01 | Sustav prepoznaje zauzetost svakog od 4–6 parkirnih mjesta | M | Toma | TC-S01, TC-S02 | softver gotov, čeka hardver |
 | FR-02 | Stanje mjesta prikazuje se na dashboardu unutar nekoliko sekundi | M | Toma, Anja | TC-T01 | provjereno u simulaciji |
 | FR-03 | Neispravan senzor označava mjesto kao `UNKNOWN`, nikad kao slobodno | M | Toma, Lukas | TC-S04, TC-I07 | gotovo (testovi) |
-| FR-04 | Kamera snima vozilo na ulazu i izlazu | M | Patrik, Sven | TC-A01 | čeka hardver |
+| FR-04 | Kamera snima vozilo na ulazu i izlazu i javlja da je vozilo stiglo i prošlo (na rampi nema senzora) | M | Patrik, Sven, Lukas | TC-A01, TC-A04 | softver gotov, čeka hardver |
 | FR-05 | Sustav pronalazi pločicu i izrezuje je s ispravljenom perspektivom | M | Sven | TC-A02 | gotovo (sintetski 100 %) |
 | FR-06 | Sustav čita registraciju i vraća pouzdanost | M | Lukas | TC-O01 | gotovo (sintetski) |
 | FR-07 | Rampa se nikad ne otvara automatski ispod praga pouzdanosti (0.85) | M | Lukas | TC-O03 | gotovo (test po svim kombinacijama) |
 | FR-08 | Edge lokalno odlučuje o ulasku: valjana registracija + slobodno mjesto + nije već unutra | M | Lukas | TC-I01 | gotovo |
 | FR-09 | Nesigurno očitanje → nova slika (do 3x) → ručno odobrenje | M | Lukas | TC-I03 | gotovo |
 | FR-10 | Ulazna i izlazna rampa otvaraju/zatvaraju se na naredbu i potvrđuju izvršenje | M | Luka | TC-R01 | firmware gotov |
-| FR-11 | Rampa se automatski zatvara i ne zatvara dok je vozilo ispod nje | M | Luka | TC-R03, TC-R04 | firmware + testovi gotovi |
+| FR-11 | Rampa se zatvara kad vozilo prođe (kamera), sama nakon 10 s bez naredbe i ne spušta se dok kamera vidi pušteno vozilo | M | Luka, Lukas | TC-R03, TC-R04, TC-R05 | softver + testovi gotovi |
 | FR-12 | Ručno otvaranje rampe (fizička tipka i dashboard) | M | Luka, Anja | TC-R06, TC-T04 | gotovo |
 | FR-13 | Ulazak otvara parkirnu sesiju, izlazak je zatvara s trajanjem i cijenom | M | Lovro | TC-B01 | gotovo |
 | FR-14 | Izlazak bez aktivne sesije se odbija i traži intervenciju | M | Lukas, Lovro | TC-I05 | gotovo |
@@ -27,7 +27,8 @@ iz [testnog plana](../testiranje/testni-plan.md). Status ažurira Patrik na tjed
 | FR-18 | Povijest sesija dostupna (baza + dashboard) | M | Lovro, Anja | TC-B03 | gotovo |
 | FR-19 | Popis dopuštenih registracija (allow-list) kao opcija | S | Lukas, Lovro | TC-I06 | gotovo |
 | FR-20 | Obavijest (web/e-mail) na alarm | C | Anja | TC-T05 | upute u [thingsboard/README](../../SOFTWARE/thingsboard/README.md) |
-| FR-21 | Druga kamera / neuronski detektor pločica | C | Sven | – | nije planirano za prvu verziju |
+| FR-21 | Neuronski detektor pločica i vozila | C | Sven | – | nije planirano za prvu verziju |
+| FR-22 | Stanje mjesta vidi se na maketi: ledica mjesta na LED traci (zelena slobodno, crvena zauzeto) | S | Toma | TC-S07 | firmware gotov |
 
 ## Nefunkcionalni
 

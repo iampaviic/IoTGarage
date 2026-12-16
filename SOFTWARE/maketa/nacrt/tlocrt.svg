@@ -37,12 +37,10 @@
 <rect x="310.5" y="534.0" width="14" height="14" fill="#212121"/>
 <line x1="187.5" y1="581.0" x2="300.5" y2="581.0" stroke="#fff" stroke-width="3"/>
 <text x="189.5" y="590.0" font-size="6" fill="#000">zaustavna crta</text>
-<rect x="179.5" y="538.0" width="10" height="6" fill="#ff8f00"/>
 <line x1="377.5" y1="541.0" x2="510.5" y2="541.0" stroke="#c62828" stroke-width="5" stroke-dasharray="12,8"/>
 <rect x="363.5" y="534.0" width="14" height="14" fill="#212121"/>
 <line x1="387.5" y1="501.0" x2="500.5" y2="501.0" stroke="#fff" stroke-width="3"/>
 <text x="389.5" y="498.0" font-size="6" fill="#000">zaustavna crta</text>
-<rect x="498.5" y="538.0" width="10" height="6" fill="#ff8f00"/>
 <circle cx="244.0" cy="341.0" r="9" fill="#6a1b9a"/>
 <text x="244.0" y="329.0" font-size="7" text-anchor="middle" fill="#6a1b9a">kamera ULAZ (most 130 mm)</text>
 <line x1="244.0" y1="341.0" x2="244.0" y2="581.0" stroke="#6a1b9a" stroke-width="1" stroke-dasharray="4,3"/>

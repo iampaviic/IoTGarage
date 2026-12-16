@@ -13,7 +13,7 @@ Naredbe se pokreću iz mape `SOFTWARE` s aktiviranim `.venv` ([INSTALL.md](../..
   koja krši ugovor.
 - Prije svakog spajanja na ESP32 isključi napajanje i dvaput provjeri žice prema
   [shemi spajanja](../maketa/shema-spajanja.md).
-- Dok Raspberry Pi nije spreman, broker može biti laptop. ESP32 tada u `MQTT_HOST` ima adresu laptopa. Mosquitto po
+- Dok Jetson Orin Nano nije spreman, broker može biti laptop. ESP32 tada u `MQTT_HOST` ima adresu laptopa. Mosquitto po
   zadanom prima samo lokalne veze, pa napravi datoteku `lan.conf`:
 
   ```
@@ -34,9 +34,9 @@ Naredbe se pokreću iz mape `SOFTWARE` s aktiviranim `.venv` ([INSTALL.md](../..
 | H3 | svih 6 senzora, kalibracija i test 20× | Toma, Lovro, Patrik | KT5 | |
 | H4 | senzori u ThingsBoardu | Anja | KT2 | simulator senzora + ThingsBoard + `python -m tb_bridge` |
 | H5 | jedan servo | Luka | KT2 | |
-| H6 | obje rampe: IR, LED, tipke, sigurnosni testovi | Luka, Patrik | KT5 | |
+| H6 | obje rampe: tipke, sigurnosni testovi | Luka, Patrik | KT5 | |
 | H7 | rampe na MQTT-u | Luka | KT5 | `python rampe/simulator/gate_simulator.py` |
-| H8 | kamera, detekcija i OCR | Sven, Lukas, Patrik | KT2 prva fotografija, KT5 ≥ 90 % | `python -m edge_service read <slike>` na sintetskim slikama |
+| H8 | kamere, detekcija, OCR i dolazak vozila | Sven, Lukas, Patrik | KT2 prva fotografija, KT5 ≥ 90 % | `python -m edge_service read <slike>` na sintetskim slikama |
 | H9 | cijeli ulaz na edge računalu | Lukas, Luka | KT6 | `python integracija/simulacija.py --broker` |
 | H10 | izlaz i ThingsBoard | svi | KT6 | `python integracija/simulacija.py --broker --tb` |
 | H11 | testovi otpornosti i proba demonstracije | svi | KT7 | `pytest integracija/tests -v` (isto vrti CI) |
@@ -49,7 +49,7 @@ Treba: adapter 5 V / 4 A, sklopka, WAGO spojnice, kondenzatori 1000 µF, multime
 2. Kondenzator 1000 µF stavi uz napajanje serva i uz LED traku. Duža nožica (+) ide na +5 V.
 3. Uključi i izmjeri napon između +5 V i GND.
 
-Uspjeh: 4,9–5,2 V. Raspberry Pi ima svoj USB-C adapter i ne spaja se na ovaj razvod.
+Uspjeh: 4,9–5,2 V. Jetson Orin Nano ima svoj 19 V adapter i ne spaja se na ovaj razvod.
 
 ## H1. Jedan ultrazvučni senzor
 
@@ -67,7 +67,7 @@ Uspjeh (TC-S01): prazno ~14 cm, s autićem ~6–7 cm, razlika veća od 4 cm.
 
 ## H2. Senzori na MQTT-u
 
-1. U `secrets.h` upiši Wi-Fi i `MQTT_HOST` (laptop s `lan.conf` ili Pi) pa ponovno učitaj firmware.
+1. U `secrets.h` upiši Wi-Fi i `MQTT_HOST` (laptop s `lan.conf` ili Jetson) pa ponovno učitaj firmware.
 2. Serijski `status` mora javiti `WiFi=1 MQTT=1`.
 3. U monitoru su poruke `garage/parking/spot/P01/telemetry` zelene.
 4. Serijski `sim 3 1` simulira zauzeto P03, `sim off` vraća mjerenje.
@@ -76,7 +76,9 @@ Uspjeh: poruke svih 6 mjesta su zelene, promjena stanja stiže za manje od 1 s.
 
 ## H3. Svih 6 senzora, kalibracija i test 20×
 
-1. Na most makete (113 mm iznad poda) montiraj 6 nosača sa senzorima, svaki s djeliteljem, i LED traku.
+1. Na most makete (113 mm iznad poda) montiraj 6 nosača sa senzorima, svaki s djeliteljem, i LED traku (39 ledica,
+   od zapadnog ruba P01). Kad mjesto promijeni stanje, ledica na sredini tog mjesta mora promijeniti boju; ako je
+   pogrešna ledica, popravi `SPOT_LED[]` u `config.h`.
 2. Kalibracija, s ESP32 spojenim USB-om na laptop:
    ```bash
    python senzori/tools/kalibracija.py --port COM5          # Linux: /dev/ttyUSB0; port piše u PlatformIO
@@ -96,7 +98,7 @@ Uspjeh (TC-S02): 20/20 ciklusa i točno 40 promjena po mjestu. Svaka dodatna pro
 ## H4. Senzori u ThingsBoardu
 
 1. ThingsBoard radi na laptopu ([INSTALL.md §4](../../SOFTWARE/INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram)).
-2. Bridge na Piju pokreće Docker. Dok Pija nema, pokreni ga na laptopu: `python -m tb_bridge` (zadano je
+2. Bridge na Jetsonu pokreće Docker. Dok Jetsona nema, pokreni ga na laptopu: `python -m tb_bridge` (zadano je
    `MQTT_HOST=localhost`, `TB_HOST=localhost`, `TB_MQTT_PORT=1884`).
 3. Stavi i makni autić na jednom mjestu i izmjeri vrijeme štopericom.
 
@@ -114,15 +116,12 @@ Treba: ESP32 rampi, jedan SG90, kondenzator 1000 µF.
 
 Uspjeh: ruka se glatko otvara i zatvara, a ESP32 se pritom ne resetira.
 
-## H6. Obje rampe: IR, LED, tipke, sigurnosni testovi
+## H6. Obje rampe: tipke, sigurnosni testovi
 
-1. Drugi servo ide na GPIO14, IR senzori FC-51 na GPIO34 i GPIO35. FC-51 se napaja s 3,3 V (pin 3V3 ESP32), ne s 5 V.
-   LED-ice idu preko 220 Ω, tipke između GPIO i GND
-   ([pinovi](../maketa/shema-spajanja.md#čvor-rampi-esp32-2-esp32-gates)).
-2. IR postavi na crtu rampe s druge strane trake, na visini branika. Serijski `status` smije javiti `present=1`
-   samo kad je autić na crti, a ruka rampe ga ne smije aktivirati. Osjetljivost se podešava potenciometrom na FC-51.
-3. Tipka: kratki pritisak otvara rampu, držanje 3 s radi RESET.
-4. Provedi [sigurnosne testove rampi](../testiranje/sigurnosni-testovi-rampi.md).
+1. Drugi servo ide na GPIO14, tipke između GPIO18/GPIO19 i GND
+   ([pinovi](../maketa/shema-spajanja.md#čvor-rampi-esp32-2-esp32-gates)). Na rampama nema senzora vozila ni LED-ica.
+2. Tipka: kratki pritisak otvara rampu; rampa se sama zatvori nakon 10 s.
+3. Provedi [sigurnosne testove rampi](../testiranje/sigurnosni-testovi-rampi.md) (dio s kamerom nakon H9).
 
 Uspjeh: svi sigurnosni testovi prolaze i upisani su u zapisnik.
 
@@ -141,7 +140,7 @@ Uspjeh: stanja `OPENING → OPEN → CLOSING → CLOSED` i potvrda s istim `requ
 
 ## H8. Kamera, detekcija i OCR
 
-Prvo na laptopu, gdje se vidi slika, a tek onda na Piju.
+Prvo na laptopu, gdje se vidi slika, a tek onda na Jetsonu.
 
 1. Isprintaj pločice: `python alpr/tools/generate_plates.py --out tablice`. PDF ispiši na 100 % na mat papiru i
    ravnalom provjeri kontrolnu crtu od 50 mm. Pločice zalijepi u držače na autićima.
@@ -161,17 +160,23 @@ Prvo na laptopu, gdje se vidi slika, a tek onda na Piju.
 5. Za KT5 Sven i Lukas snime ≥ 100 slika i izmjere ih (`label_tool.py`, `evaluate_detection.py`,
    `edge/tools/evaluate_ocr.py`).
 
-Uspjeh: pločica je uokvirena, izrez ravan i čitljiv, registracija točna s pouzdanošću ≥ 0,85. Za KT5 detekcija
-≥ 90 % i 0 pogrešno prihvaćenih čitanja.
+6. Dolazak vozila: s kamerom na mostu pokreni `python -m edge_service --config edge/edge.yaml alpr` i u monitoru
+   prati `garage/alpr/entrance/presence`. Autić na zaustavnoj crti → `true` za manje od 1 s; autić prođe ispod
+   rampe → `false`. Prazna traka i autići na parkiralištu ne smiju dati `true`; inače suzi `roi` u `edge.yaml`.
+
+Uspjeh: pločica je uokvirena, izrez ravan i čitljiv, registracija točna s pouzdanošću ≥ 0,85, a dolazak i odlazak
+vozila javljaju se u 10 od 10 pokušaja. Za KT5 detekcija ≥ 90 % i 0 pogrešno prihvaćenih čitanja.
 
 ## H9. Cijeli ulaz na edge računalu
 
-1. Pi radi s kamerom ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-raspberry-pi-ili-jetson-nano)), a
-   oba ESP32 koriste Pi kao broker.
+1. Jetson radi s obje kamere ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-jetson-orin-nano)), a
+   oba ESP32 koriste Jetson kao broker.
 2. Autić dođe na ulaz i stane na graničnik.
-3. U monitoru redom: `gate/entrance/state` (vozilo prisutno), `alpr/entrance/event` (registracija i pouzdanost),
-   `access/decision GRANTED`, `gate/entrance/command OPEN`. Rampa se otvara.
-4. Sesija u bazi, na Piju u mapi `edge/deploy`:
+3. U monitoru redom: `alpr/entrance/presence` (`vehiclePresent: true`), `alpr/entrance/event` (registracija i
+   pouzdanost), `access/decision GRANTED`, `gate/entrance/command OPEN`. Rampa se otvara.
+4. Gurni autić kroz rampu: `alpr/entrance/presence` (`false`), 2 s kasnije `gate/entrance/command CLOSE`
+   (`VEHICLE_PASSED`). Rampa se zatvara tek kad je autić prošao.
+5. Sesija u bazi, na Jetsonu u mapi `edge/deploy`:
    ```bash
    docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml exec edge parking-sessions --db /data/garage.db list --active
    ```
@@ -195,7 +200,7 @@ Na maketi, iz [testnog plana](../testiranje/testni-plan.md):
 |---|---|---|
 | TC-I08 ThingsBoard ne radi | na laptopu `docker compose stop thingsboard`, autić uđe, zatim `start` | ulaz radi; događaji se pojave s izvornim vremenom |
 | TC-I09 restart ESP32 | tipka EN/RST na oba ESP32 | za manje od 30 s sve radi |
-| TC-I10 restart Pija | `sudo reboot` | servisi se sami pokrenu, aktivne sesije ostaju |
+| TC-I10 restart Jetsona | `sudo reboot` | servisi se sami pokrenu, aktivne sesije ostaju |
 | TC-I14 nema Wi-Fi-ja | ugasi router na 1 min | tipka na rampi radi; nakon povratka stanja su točna |
 | TC-S04 senzor ne radi | odspoji ECHO jednog senzora | mjesto `UNKNOWN`, ne broji se kao slobodno, alarm |
 | TC-I04 puna garaža | autić na svako mjesto, sedmi na ulaz | `DENIED GARAGE_FULL` |

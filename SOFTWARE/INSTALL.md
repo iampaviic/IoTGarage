@@ -76,28 +76,33 @@ Za svaki čvor (`senzori/firmware` i `rampe/firmware`):
 Unit testovi na računalu, bez pločice: `pio test -e native -d senzori/firmware`. Pinovi i pragovi su u
 `include/config.h`, a shema spajanja u [PROJEKT/maketa/shema-spajanja.md](../PROJEKT/maketa/shema-spajanja.md).
 
-## 6. Edge računalo (Raspberry Pi ili Jetson Nano)
+## 6. Edge računalo (Jetson Orin Nano)
 
 a) Docker (preporuka):
 
 ```bash
-cp edge/edge.example.yaml edge/edge.yaml          # prilagoditi (kamera, pragovi)
+cp edge/edge.example.yaml edge/edge.yaml          # prilagoditi (kamere, pragovi)
 cd edge/deploy
 cp .env.example .env                              # upisati TB_HOST = IP računala s ThingsBoardom
 docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml up -d --build
-# bez kamere izostaviti docker-compose.camera.yml - sintetska kamera
+# bez kamera izostaviti docker-compose.camera.yml - sintetska kamera
 ```
 
-b) Nativno (Raspberry Pi OS / Ubuntu, Python ≥ 3.8):
+b) Nativno (JetPack 6 = Ubuntu 22.04, ili bilo koji Ubuntu s Pythonom ≥ 3.8):
 
 ```bash
 bash edge/deploy/install_native.sh
 ```
 
 Skripta instalira Mosquitto i Tesseract, napravi `.venv` u ovoj mapi i kopira `edge/edge.example.yaml` u
-`edge/edge.yaml`. Zatim prema uputama koje ispiše uključi systemd servise iz `edge/deploy/`. Jetson Nano
-(JetPack 4.x) ima Python 3.6, pa na njemu koristi Docker ili `sudo apt install python3.8 python3.8-venv` i
-`PYTHON=python3.8 bash edge/deploy/install_native.sh`.
+`edge/edge.yaml`. Zatim prema uputama koje ispiše uključi systemd servise iz `edge/deploy/` (u `.service`
+datotekama zamijeni korisnika `garage` i putanje svojima). JetPack 6 ima Python 3.10 i OpenCV, pa skripta koristi
+sistemski OpenCV.
+
+Kamere: po jedna USB kamera na ulazu i izlazu. Svaka USB kamera zauzme dva čvora (`/dev/video0` i `/dev/video1`),
+pa je druga kamera obično `/dev/video2`; provjeri s `v4l2-ctl --list-devices` i upiši brojeve u `gates` u
+`edge.yaml` i u `docker-compose.camera.yml`. Kamera ujedno javlja da je vozilo pred rampom (`alpr.presence`), jer
+na rampama nema senzora vozila.
 
 Konfiguracija je u `edge/edge.yaml` (kamera, pragovi pouzdanosti, naplata, privatnost; objašnjenja su u
 `edge.example.yaml`). Varijable okruženja nadjačavaju `edge.yaml`. Za Docker se postavljaju u `edge/deploy/.env`
@@ -110,7 +115,7 @@ instalaciju u `.service` datotekama:
 | `GARAGE_DB` | putanja SQLite baze sesija |
 | `GARAGE_SPOTS` | broj parkirnih mjesta |
 | `PRICING_PROFILE` | `real` ili `demo` (demo: 1 minuta = 1 sat) |
-| `ALPR_SOURCE` | `camera`, `sim` (sintetske slike) ili `images` (mapa s fotografijama, `images_dir` u `edge.yaml`) |
+| `ALPR_SOURCE` | `camera`, `sim` (sintetske slike) ili `images` (mapa s fotografijama, `images_dir` u `edge.yaml`; tada nema praćenja prisutnosti vozila) |
 | `TB_HOST`, `TB_MQTT_PORT`, `TB_GATEWAY_TOKEN` | ThingsBoard za most |
 | `TB_BUFFER` | datoteka međuspremnika kad ThingsBoard nije dostupan |
 | `TB_URL`, `TB_USER`, `TB_PASSWORD` | za `provision.py` i alate |

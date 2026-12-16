@@ -169,11 +169,6 @@ class ThingsBoardBridge:
         action = None
         if m in ("open", "close") and gate:
             action = {"action": "OPEN_GATE" if m == "open" else "CLOSE_GATE", "gate": gate.upper()}
-        elif m == "reset" and gate:
-            self.local.publish_json(topics.gate_command(gate), {"requestId": "tb-%d" % int(time.time() * 1000),
-                                                               "command": "RESET", "reason": "MANUAL",
-                                                               "timestamp": utc_now_iso()})
-            return {"success": True}
         elif m in ("approveentry", "approve_entry"):
             action = {"action": "APPROVE_ENTRY", "gate": "ENTRANCE"}
         elif m in ("approveexit", "approve_exit"):

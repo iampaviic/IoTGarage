@@ -25,11 +25,15 @@ flowchart LR
   V -- da --> MED[medijan zadnjih 5]
   MED --> H{< 10 cm → OCCUPIED<br/>> 12 cm → FREE<br/>između → zadrži}
   H --> C{isto 3× zaredom?}
-  C -- da --> P[promjena stanja → MQTT + LED]
+  C -- da --> P[promjena stanja → MQTT + ledica mjesta]
 ```
 
 Stanje mjesta ide na `garage/parking/spot/P0x/telemetry` (retained) kad se promijeni, svakih 30 s i nakon svakog
-ponovnog spajanja. Oblik poruke je u [komunikacijskom ugovoru](../../PROJEKT/sustav/komunikacijski-ugovor.md#stanje-parkirnog-mjesta).
+ponovnog spajanja.
+
+Iznad mjesta je jedna WS2812B traka (60 LED/m, 39 LED, GPIO25). Svako mjesto ima jednu ledicu na sredini mjesta
+(`SPOT_LED[]` u `config.h`): zelena = slobodno, crvena = zauzeto, plava = senzor ne radi (`UNKNOWN`). Ostale ledice
+su ugašene. Ako se traka zalijepi drukčije, promijeni samo `SPOT_LED[]` (serijski `status` ispiše indekse). Oblik poruke je u [komunikacijskom ugovoru](../../PROJEKT/sustav/komunikacijski-ugovor.md#stanje-parkirnog-mjesta).
 
 ## Brzi start
 
@@ -76,7 +80,7 @@ python simulator/spot_simulator.py --random 20
 - ✅ MQTT poruke za sva mjesta prema ugovoru, simulator za usporedbu
 - ⬜ jedan senzor s djeliteljem i stabilna mjerenja u serijskom monitoru (KT2)
 - ⬜ svih 6 senzora na maketi (s Patrikom i Lovrom), kalibracija, pragovi u `config.h` i `tablica-pragova.md`
-- ⬜ MQTT s pravim brokerom, provjera monitorom, LED traka
+- ⬜ MQTT s pravim brokerom, provjera monitorom, LED traka (ledica svakog mjesta na sredini mjesta)
 - ⬜ test 20× za svako mjesto (`provjera_20x.py`) i testni zapis
 - ⬜ testovi oporavka: isključi Wi-Fi router ili Mosquitto, ESP32 se mora sam vratiti i ponovno poslati stanja
 - ⬜ po potrebi rezervni senzor (IR ili VL53L0X) ako HC-SR04 na nekom mjestu ne radi pouzdano

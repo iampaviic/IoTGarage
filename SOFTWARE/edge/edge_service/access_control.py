@@ -1,10 +1,15 @@
 """Local access control: the brain of the edge computer.
 
-Inputs (MQTT):  spot telemetry, gate state (incl. vehicle presence), ALPR events,
+Inputs (MQTT):  spot telemetry, gate state, vehicle presence (camera), ALPR events,
                 manual operator actions, device status
 Outputs (MQTT): ALPR triggers, gate commands, access decisions, session events,
                 garage summary, system alerts
 Storage:        parking_sessions.SessionStore (SQLite, SOFTWARE/baza)
+
+The gates have no vehicle sensor. The camera reports a vehicle at a gate
+(garage/alpr/<gate>/presence): on arrival the reading starts, while the vehicle
+that was let in is still seen the barrier is kept open (OPEN again every
+hold_open_s), and close_after_pass_s after it is gone the barrier is closed.
 
 Works without ThingsBoard: it only needs the local MQTT broker. All handlers
 run on ONE thread (see EventLoop in runner.py) so no locking is needed here,
@@ -44,6 +49,8 @@ class Transaction:
     last_plate: Optional[str] = None
     last_confidence: float = 0.0
     manual_required: bool = False
+    granted: bool = False               # OPEN was sent for this vehicle
+    opened_at: float = 0.0              # last OPEN sent (hold-open timer)
 
 
 @dataclass
@@ -70,7 +77,8 @@ class AccessController:
         self.spots: Dict[str, str] = {s: "UNKNOWN" for s in spot_ids}
         self.spot_seen: Dict[str, float] = {}
         self.spot_device: Dict[str, str] = {}
-        self.gates: Dict[str, Dict[str, Any]] = {g: {"state": None, "vehiclePresent": False} for g in GATE_NAMES}
+        self.gates: Dict[str, Dict[str, Any]] = {g: {"state": None} for g in GATE_NAMES}
+        self.presence: Dict[str, Optional[bool]] = {g: None for g in GATE_NAMES}  # camera; None = no report
         self.transactions: Dict[str, Transaction] = {}
         self.pending: Dict[str, PendingCommand] = {}
         self.alpr_failures: Dict[str, int] = {g: 0 for g in GATE_NAMES}
@@ -78,6 +86,7 @@ class AccessController:
         self._last_summary: Optional[Dict[str, Any]] = None
         self._counter = 0
         self._retry_at: Dict[str, float] = {}
+        self._close_at: Dict[str, float] = {}
 
     # ================================================================ helpers
     def _id(self, prefix: str) -> str:
@@ -207,8 +216,8 @@ class AccessController:
         if gate not in self.gates:
             return
         g = self.gates[gate]
-        was_present = g.get("vehiclePresent", False)
-        g.update(state=msg.get("state"), vehiclePresent=bool(msg.get("vehiclePresent")))
+        previous = g["state"]
+        g["state"] = msg.get("state")
 
         rid = msg.get("requestId")
         if rid and rid in self.pending:
@@ -220,16 +229,36 @@ class AccessController:
                 log.warning("gate %s refused %s: %s", gate, cmd.command, msg.get("reason"))
                 self.store.log_event("GATE_REFUSED", gate=gate, command=cmd.command, reason=msg.get("reason"))
 
-        present = g["vehiclePresent"]
+        if g["state"] == "CLOSED" and previous != "CLOSED":
+            tx = self.transactions.get(gate)
+            if tx is not None and tx.granted:
+                self.transactions.pop(gate)  # this opening is over (vehicle passed or never came)
+            elif tx is None and self.presence[gate]:
+                # a vehicle still waits in front of a barrier that just closed (e.g. manual close)
+                self.start_transaction(gate)
+
+    def on_presence(self, topic: str, msg: Dict[str, Any]) -> None:
+        """Camera: a vehicle arrived at the gate / is gone (passed or drove away)."""
+        gate = topics.segment(topic, 2)
+        if gate not in self.gates:
+            return
+        present = bool(msg.get("vehiclePresent"))
+        if present == self.presence[gate]:
+            return
+        self.presence[gate] = present
         tx = self.transactions.get(gate)
-        if present and not was_present and tx is None and g["state"] in ("CLOSED", "CLOSING", "ERROR"):
-            self.start_transaction(gate)
-        elif not present and was_present and tx is not None and not tx.awaiting_alpr and g["state"] in ("OPEN", "CLOSING", "CLOSED"):
-            # vehicle passed (gate was opened) or drove away
+        state = self.gates[gate]["state"]
+        if present:
+            self._close_at.pop(gate, None)  # never close on a vehicle the camera sees
+            if tx is None and state not in ("OPEN", "OPENING"):
+                self.start_transaction(gate)
+            return
+        if tx is not None:
+            log.info("vehicle %s %s", "passed" if tx.granted else "left before being let in at", gate)
             self.transactions.pop(gate, None)
-        elif not present and was_present and tx is not None and g["state"] == "CLOSED":
-            log.info("vehicle left %s before a decision", gate)
-            self.transactions.pop(gate, None)
+            self._retry_at.pop(gate, None)
+        if state in ("OPEN", "OPENING"):
+            self._close_at[gate] = self.clock() + self.cfg.close_after_pass_s
 
     def on_alpr_event(self, topic: str, msg: Dict[str, Any]) -> None:
         gate = topics.segment(topic, 2)
@@ -237,12 +266,16 @@ class AccessController:
             return
         tx = self.transactions.get(gate)
         if tx is None:
-            g = self.gates[gate]
-            if not g["vehiclePresent"] and g["state"] is not None:
+            if self.presence[gate] is False:
                 # late answer for a vehicle that already left: never open the gate for nobody
                 log.info("ignoring ALPR event %s: no vehicle at %s", msg.get("requestId"), gate)
                 return
-            # trigger sent by a tool (or no gate controller connected yet): treat as a new vehicle
+            # trigger sent by a tool (or the camera does not report presence): treat as a new vehicle
+            tx = Transaction(gate=gate, trigger_id=msg.get("requestId", "?"), started=self.clock())
+            self.transactions[gate] = tx
+        elif (self.presence[gate] is None and not tx.awaiting_alpr and gate not in self._retry_at
+              and msg.get("requestId") != tx.trigger_id):
+            # no camera presence (photos from a folder): a new trigger from a tool is a new vehicle
             tx = Transaction(gate=gate, trigger_id=msg.get("requestId", "?"), started=self.clock())
             self.transactions[gate] = tx
         elif msg.get("requestId") != tx.trigger_id or not tx.awaiting_alpr:
@@ -316,8 +349,7 @@ class AccessController:
         reason = "MANUAL_APPROVAL" if manual else "AUTHORIZED"
         self._decision("entrance", Decision("GRANTED", reason), plate, confidence, rid, session.id, manual, operator)
         self.publish(topics.SESSION_EVENT, session.to_event("SESSION_OPENED", self.utcnow()), False)
-        tx.awaiting_alpr = False
-        tx.manual_required = False
+        self._opened(tx, plate)
         self.publish_summary()
 
     def _grant_exit(self, tx: Transaction, plate: str, confidence: Optional[float], manual: bool,
@@ -334,9 +366,16 @@ class AccessController:
         rid = self.send_gate_command("exit", "OPEN", "MANUAL" if manual else "AUTHORIZED_EXIT", plate)
         reason = "MANUAL_APPROVAL" if manual else "AUTHORIZED"
         self._decision("exit", Decision("GRANTED", reason), plate, confidence, rid, session_id, manual, operator)
+        self._opened(tx, plate)
+        self.publish_summary()
+
+    def _opened(self, tx: Transaction, plate: Optional[str]) -> None:
         tx.awaiting_alpr = False
         tx.manual_required = False
-        self.publish_summary()
+        tx.granted = True
+        tx.opened_at = self.clock()
+        tx.last_plate = plate or tx.last_plate
+        self._close_at.pop(tx.gate, None)
 
     def on_manual(self, topic: str, msg: Dict[str, Any]) -> None:
         action = msg.get("action")
@@ -348,12 +387,20 @@ class AccessController:
             return
         self.store.log_event("MANUAL_" + str(action), plate=msg.get("plate"), operator=operator,
                              note=msg.get("note"), gate=gate)
-        tx = self.transactions.get(gate) or Transaction(gate=gate, trigger_id="manual", started=self.clock(),
-                                                        awaiting_alpr=False)
-        self.transactions[gate] = tx
-        plate = msg.get("plate") or tx.last_plate
+        tx = self.transactions.get(gate)
+        plate = msg.get("plate") or (tx.last_plate if tx else None)
         if plate:
             plate = plate.upper().replace(" ", "").replace("-", "")
+        if action in ("OPEN_GATE", "CLOSE_GATE"):  # only moves the barrier, no decision about a vehicle
+            if action == "CLOSE_GATE":
+                if tx is not None:
+                    tx.granted = False  # the operator closes: stop keeping the barrier open
+                self._close_at.pop(gate, None)
+            self.send_gate_command(gate, "OPEN" if action == "OPEN_GATE" else "CLOSE", "MANUAL", plate)
+            return
+        if tx is None:
+            tx = Transaction(gate=gate, trigger_id="manual", started=self.clock(), awaiting_alpr=False)
+            self.transactions[gate] = tx
         if action == "APPROVE_ENTRY":
             if plate:
                 self._grant_entry(tx, plate, None, manual=True, operator=operator)
@@ -361,13 +408,12 @@ class AccessController:
                 rid = self.send_gate_command("entrance", "OPEN", "MANUAL")
                 self._decision("entrance", Decision("GRANTED", "MANUAL_APPROVAL"), None, None, rid,
                                manual=True, operator=operator)
+                self._opened(tx, None)
         elif action == "APPROVE_EXIT":
             self._grant_exit(tx, plate or "UNKNOWN", None, manual=True, operator=operator)
         elif action == "DENY":
             self._decision(gate, Decision("DENIED", "MANUAL_DENIAL"), plate, None, manual=True, operator=operator)
             self.transactions.pop(gate, None)
-        elif action in ("OPEN_GATE", "CLOSE_GATE"):
-            self.send_gate_command(gate, "OPEN" if action == "OPEN_GATE" else "CLOSE", "MANUAL", plate)
 
     # ================================================================= timers
     def tick(self) -> None:
@@ -386,6 +432,18 @@ class AccessController:
                 self._alert("GATE_NO_ACK", True, "MAJOR",
                             "Rampa %s nije potvrdila naredbu %s (%s)" % (cmd.gate, cmd.command, rid),
                             gate=topics.GATE_TO_PAYLOAD[cmd.gate])
+        # close the barrier once the camera has not seen a vehicle for close_after_pass_s
+        for gate, at in list(self._close_at.items()):
+            if now >= at:
+                del self._close_at[gate]
+                if not self.presence[gate] and self.gates[gate]["state"] in ("OPEN", "OPENING"):
+                    self.send_gate_command(gate, "CLOSE", "VEHICLE_PASSED")
+        # keep the barrier open while the vehicle that was let in is still in front of it
+        for gate, tx in list(self.transactions.items()):
+            if (tx.granted and self.presence[gate] and self.gates[gate]["state"] == "OPEN"
+                    and now - tx.opened_at >= self.cfg.hold_open_s):
+                tx.opened_at = now
+                self.send_gate_command(gate, "OPEN", "HOLD_OPEN", tx.last_plate)
         # scheduled ALPR retries
         for gate, at in list(self._retry_at.items()):
             if now >= at:

@@ -22,6 +22,8 @@ access:
   gate_command_retries: 1
   alpr_timeout_s: 10       # ALPR service must answer a trigger within this time
   spot_timeout_s: 90       # no telemetry for this long -> spot state UNKNOWN
+  close_after_pass_s: 2    # camera has not seen the vehicle for this long -> barrier closes
+  hold_open_s: 4           # re-send OPEN while the let-in vehicle is still seen (the gate closes itself after 10 s)
   exit_fuzzy_match: false  # true: at the exit accept an active session whose plate differs by 1 character
   alpr_failure_alert_after: 3
 
@@ -32,19 +34,28 @@ alpr:
   height: 720
   images_dir: null         # for source: images
   frames_per_trigger: 3    # frames analysed per trigger, the best reading wins
+  presence:                # the camera detects arriving vehicles (there is no sensor at the barrier)
+    enabled: true          # ignored for source: images
+    interval_s: 0.25       # one look per gate every 0.25 s (plate detector only, no OCR)
+    min_confidence: 0.75   # detector score that counts as a vehicle
+    on_frames: 3           # hits in a row -> vehicle arrived (-> ALPR reading)
+    off_frames: 6          # misses in a row -> vehicle gone (-> barrier closes after close_after_pass_s)
   gates:
-    # Variant B (one camera): the same camera is moved between the entrance and the
-    # exit mount, so both gates read the whole frame.
-    # Variant A (recommended, two cameras): give each gate its own `camera`.
-    # `roi` limits the search to part of the frame: [x0, y0, x1, y1] as fractions.
+    # One camera per gate (recommended): it watches the lane AND reads the plate.
+    # One camera moved between the two mounts: delete both `camera` lines (alpr.camera is
+    # used) and set `presence: false` on the gate the camera is NOT at.
+    # `roi` limits the search to part of the frame: [x0, y0, x1, y1] as fractions;
+    # put it around the plate at the stop line so nothing else looks like a vehicle.
     entrance:
       camera_id: entrance-camera
+      camera: "0"          # /dev/video0
       roi: null
-      # camera: "0"
+      presence: true
     exit:
       camera_id: exit-camera
+      camera: "2"          # /dev/video2: every USB camera takes two /dev/video nodes (`v4l2-ctl --list-devices`)
       roi: null
-      # camera: "1"
+      presence: true
 
 privacy:
   save_crops: false        # store plate crops (never full frames) for debugging

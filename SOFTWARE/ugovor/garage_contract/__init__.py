@@ -12,7 +12,7 @@ from garage_contract.timeutil import parse_iso, to_iso, utc_now, utc_now_iso
 from garage_contract.validation import ContractError, message_type_for_topic, validate
 
 __version__ = "0.1.0"
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 
 __all__ = [
     "CONTRACT_VERSION",

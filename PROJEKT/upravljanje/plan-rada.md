@@ -52,10 +52,10 @@ senzora, sigurnosni testovi rampi te mjerenja detekcije i OCR-a, sve do KT5 (23.
 | tko | zadatak |
 |---|---|
 | Patrik, Lovro | ⬜ izrada baze i mjesta prema `nacrt/tlocrt.svg` · ⬜ most za senzore iznad mjesta · ⬜ 3D ispis nosača i rampi · ⬜ ožičenje prema `elektronika/wireviz/*.svg`, oznake kabela · ⬜ foto-dnevnik |
-| Toma | ⬜ svih 6 senzora na maketi · ⬜ `kalibracija.py` → pragovi u `config.h` i `tablica-pragova.md` · ⬜ MQTT s pravim brokerom · ⬜ LED traka |
-| Luka | ⬜ montaža obje rampe, kalibracija kutova (`closedAngle/openAngle`) · ⬜ IR senzori na crti rampe · ⬜ sigurnosni testovi (`sigurnosni-testovi-rampi.md`) |
+| Toma | ⬜ svih 6 senzora na maketi · ⬜ `kalibracija.py` → pragovi u `config.h` i `tablica-pragova.md` · ⬜ MQTT s pravim brokerom · ⬜ LED traka (ledica po mjestu, `SPOT_LED[]`) |
+| Luka | ⬜ montaža obje rampe, kalibracija kutova (`closedAngle/openAngle`) · ⬜ s Lukasom zaustavna crta i kadar kamera (dolazak i prolazak vozila) · ⬜ sigurnosni testovi (`sigurnosni-testovi-rampi.md`) |
 | Sven | ⬜ skup ≥ 100 stvarnih fotografija (različite pločice, svjetlo, kut, udaljenost) · ⬜ `label_tool.py` · ⬜ `evaluate_detection.py` ≥ 90 % · ⬜ `ogranicenja-alpr.md` |
-| Lukas | ⬜ `evaluate_ocr.py` na stvarnom skupu, 0 pogrešno prihvaćenih · ⬜ podesiti težine/pragove ako treba · ⬜ edge na Raspberry Pi (Docker ili nativno) |
+| Lukas | ⬜ `evaluate_ocr.py` na stvarnom skupu, 0 pogrešno prihvaćenih · ⬜ podesiti težine/pragove ako treba · ⬜ edge na Jetson Orin Nano (Docker ili nativno), obje kamere, dolazak vozila (`alpr.presence`) |
 | Anja | ⬜ dashboardi s pravim podacima, prilagodba izgleda · ⬜ obavijesti na alarm (Notification center) · ⬜ izvoz dashboarda u repo |
 | Lovro | ⬜ provesti testove TC-B*, TC-I* u simulaciji i zapisati u `testni-zapisnik.md` · ⬜ prikupljati materijale za dokumentaciju |
 

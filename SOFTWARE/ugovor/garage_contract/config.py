@@ -1,7 +1,7 @@
 """System-wide configuration shared by all Python services.
 
-Values come from environment variables so the same code runs on a laptop,
-the Raspberry Pi and the Jetson Nano without edits:
+Values come from environment variables so the same code runs on a laptop
+and on the edge computer (Jetson Orin Nano) without edits:
 
     MQTT_HOST=192.168.1.10 MQTT_PORT=1883 GARAGE_SPOTS=6 python ...
 """

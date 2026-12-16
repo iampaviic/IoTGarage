@@ -14,14 +14,14 @@ Ovaj servis čita i provjerava registraciju te lokalno odlučuje o ulasku i izla
 | [plate_ocr/normalize.py](plate_ocr/normalize.py) | normalizacija po formatu HR registracije: O↔0, I↔1, B↔8, S↔5, Z↔2, G↔6 ovisno o poziciji, uklanjanje smeća (grb, rub), popis oznaka gradova |
 | [plate_ocr/reader.py](plate_ocr/reader.py) | glasanje svih motora × varijanti → registracija + pouzdanost + razina (`ACCEPT/RETRY/MANUAL`) |
 | [edge_service/decisions.py](edge_service/decisions.py) | čista pravila odluke; testirano je da se ispod praga rampa nikad ne otvara |
-| [edge_service/access_control.py](edge_service/access_control.py) | access control: stanja mjesta i rampi, ALPR okidači, ponovni pokušaji, sesije, naredbe rampi s potvrdom i ponavljanjem, alarmi, ručne radnje |
-| [edge_service/alpr_service.py](edge_service/alpr_service.py) | ALPR servis: kamera / sintetska kamera / mapa slika → detekcija (`plate_detector`) → OCR → `alpr/<gate>/event` |
+| [edge_service/access_control.py](edge_service/access_control.py) | access control: stanja mjesta i rampi, vozilo pred rampom (kamera), ALPR okidači, ponovni pokušaji, sesije, naredbe rampi s potvrdom i ponavljanjem, zatvaranje rampe kad vozilo prođe, alarmi, ručne radnje |
+| [edge_service/alpr_service.py](edge_service/alpr_service.py) | ALPR servis: kamera / sintetska kamera / mapa slika → detekcija (`plate_detector`) → OCR → `alpr/<gate>/event`; `PresenceWatcher` stalno gleda kamere i javlja vozilo pred rampom (`alpr/<gate>/presence`) |
 | [edge_service/__main__.py](edge_service/__main__.py) | naredbe: `all`, `access`, `alpr`, `read` (offline), `manual` (operater) |
 | [edge.example.yaml](edge.example.yaml) | konfiguracija s objašnjenjima |
-| [deploy/](deploy) | Docker image i compose za Raspberry Pi/Jetson, nativna instalacija, systemd servisi |
+| [deploy/](deploy) | Docker image i compose za Jetson Orin Nano, nativna instalacija, systemd servisi |
 | [tools/evaluate_ocr.py](tools/evaluate_ocr.py) | tablica točnosti OCR-a s brojem pogrešno prihvaćenih čitanja (mora biti 0) |
 | [rezultati/](rezultati) | izvještaji na sintetskim skupovima |
-| [tests/](tests) | normalizacija, OCR, pravila odluke i scenariji access controla; svaka poruka se provjerava prema ugovoru |
+| [tests/](tests) | normalizacija, OCR, pravila odluke, scenariji access controla i prisutnost vozila; svaka poruka se provjerava prema ugovoru |
 
 ## Kako se računa pouzdanost
 
@@ -31,6 +31,23 @@ Usporedba motora je u [rezultati/](rezultati). Na stvarnim fotografijama izmjeri
 potrebi promijeni težine u `OcrConfig`.
 
 Pragovi i pravila odluke su u [komunikacijskom ugovoru](../../PROJEKT/sustav/komunikacijski-ugovor.md#pravila-odlučivanja).
+
+## Vozilo pred rampom (kamera umjesto senzora)
+
+Na rampama nema senzora vozila. ALPR servis 4 puta u sekundi pokrene detektor pločice na slici kamere (samo
+detekcija, bez OCR-a). Pločica na 3 slike zaredom (pouzdanost ≥ 0,75) znači da je vozilo stiglo, a 6 slika bez nje
+da je otišlo. Access control tada:
+
+| događaj | radnja |
+|---|---|
+| vozilo stiglo | pokrene čitanje registracije (`trigger VEHICLE_DETECTED`) |
+| pušteno vozilo još je pred kamerom | svake 4 s `OPEN` (`HOLD_OPEN`), rampa ostaje gore |
+| vozilo otišlo | 2 s kasnije `CLOSE` (`VEHICLE_PASSED`); ako se vozilo vrati, zatvaranje se otkazuje |
+
+Postavke su u `edge.yaml`: `alpr.presence` (interval, prag, broj slika) i `access` (`close_after_pass_s`,
+`hold_open_s`). Za svaku rampu treba vlastita kamera (`gates.<gate>.camera`). Ako je samo jedna kamera, a premješta
+se između nosača, rampi na kojoj kamera nije stavi `presence: false`; vozilo se tamo pokreće tipkom ili s dashboarda.
+Ako kamera vidi i susjednu traku ili parkirana vozila, suzi joj područje (`roi`).
 
 ## Brzi start (laptop)
 
@@ -51,7 +68,7 @@ python -m edge_service manual deny --gate entrance
 python -m edge_service manual open --gate exit
 ```
 
-Postavljanje na Raspberry Pi ili Jetson Nano (Docker ili nativno): [INSTALL.md §6](../INSTALL.md#6-edge-računalo-raspberry-pi-ili-jetson-nano).
+Postavljanje na Jetson Orin Nano (Docker ili nativno): [INSTALL.md §6](../INSTALL.md#6-edge-računalo-jetson-orin-nano).
 
 ## Zadaci
 
@@ -62,6 +79,8 @@ Postavljanje na Raspberry Pi ili Jetson Nano (Docker ili nativno): [INSTALL.md �
 - ⬜ `read` i `evaluate_ocr.py` na prvim stvarnim fotografijama
 - ⬜ sa Svenom skup stvarnih slika i tablica točnosti, 0 pogrešno prihvaćenih
 - ⬜ po potrebi podesiti težine, pragove i varijante (`OcrConfig`) i ponoviti mjerenje
-- ⬜ edge na Raspberry Pi (Docker ili nativno), kamera u `edge.yaml`
+- ⬜ edge na Jetson Orin Nano (Docker ili nativno), obje kamere u `edge.yaml`
+- ⬜ na maketi provjeriti prisutnost vozila: 10 dolazaka po rampi, svaki prepoznat, rampa se ne spušta na autić,
+  nema lažnih dolazaka dok je traka prazna (po potrebi `roi` i `presence.min_confidence`)
 - ⬜ s timom dogovoriti `policy: open` ili `allowlist` (`parking-sessions allow add ZG1234AB --label "Testno vozilo 1"`)
 - ⬜ koraci H8–H10 iz [plana integracije](../../PROJEKT/upravljanje/plan-integracije.md) s pravim hardverom

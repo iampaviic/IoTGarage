@@ -10,7 +10,7 @@ requires-python = ">=3.8"
 # OpenCV is an *extra* because the right package differs per machine:
 #   pip install -e ".[headless]"  edge device / server / CI (no windows)
 #   pip install -e ".[gui]"       laptop: capture_dataset.py and label_tool.py open windows
-#   pip install -e .              Jetson Nano: use the system OpenCV (python3-opencv)
+#   pip install -e .              Jetson Orin Nano (JetPack): use the system OpenCV (python3-opencv)
 dependencies = [
     "numpy>=1.19",
     "Pillow>=8.0",

@@ -4,8 +4,8 @@ Za **operatera** garaže (osoba koja prati dashboard) i za **tehničara** koji s
 
 ## 3.1 Pokretanje sustava
 
-1. Uključi maketu sklopkom (5 V adapter) – LED na mjestima zasvijetle, rampe se zatvore.
-2. Uključi edge računalo (Raspberry Pi). Servisi (Mosquitto, edge servis, ThingsBoard bridge) se pokreću sami
+1. Uključi maketu sklopkom (5 V adapter) – na LED traci zasvijetli ledica svakog mjesta, rampe se zatvore.
+2. Uključi edge računalo (Jetson Orin Nano) s obje kamere. Servisi (Mosquitto, edge servis, ThingsBoard bridge) se pokreću sami
    (Docker `restart: unless-stopped` ili systemd). Provjera: `docker compose -f docker-compose.edge.yml ps`.
 3. Na laptopu pokreni ThingsBoard (`docker compose up -d` u `SOFTWARE/thingsboard`) i otvori
    `http://localhost:8080` → *Dashboards* → **Garaža – nadzor**.
@@ -16,7 +16,7 @@ Za **operatera** garaže (osoba koja prati dashboard) i za **tehničara** koji s
 | dio | značenje |
 |---|---|
 | tlocrt | zeleno = slobodno, crveno = zauzeto, **sivo = nepoznato** (senzor ne radi – ne broji se kao slobodno) |
-| ULAZ / IZLAZ | stanje rampe, je li vozilo na crti rampe, zadnja očitana registracija i pouzdanost |
+| ULAZ / IZLAZ | stanje rampe, vidi li kamera vozilo pred rampom ("vozilo"), zadnja očitana registracija i pouzdanost |
 | plavi kvadrat | broj slobodnih mjesta |
 | Odluke pristupa | svaka odluka: smjer, registracija, odluka (zeleno odobreno, crveno odbijeno, žuto ponovno snimanje, ljubičasto ručno), razlog, pouzdanost |
 | Alarmi | aktivni i ugašeni alarmi; potvrdi (*acknowledge*) kad ih riješiš |
@@ -31,7 +31,8 @@ Za **operatera** garaže (osoba koja prati dashboard) i za **tehničara** koji s
 | vozilo već "unutra" | `DENIED ALREADY_INSIDE` | provjeri je li prethodni izlaz propušten; tehničar može zatvoriti staru sesiju (`parking-sessions close <REG>`) |
 | izlaz bez sesije | `DENIED NO_ACTIVE_SESSION` | provjeri registraciju; **Ručno odobri izlaz** (bilježi se "izlaz bez sesije") |
 | rampa ne odgovara | alarm "Rampa ne potvrđuje naredbe" | provjeri napajanje/Wi-Fi ESP32 rampi; tipka na rampi radi i bez mreže |
-| rampa u kvaru (ERROR) | alarm "Rampa u kvaru", LED trepće | ukloni prepreku, drži tipku rampe 3 s (reset) |
+| vozilo čeka, a ništa se ne događa | nema "vozilo" kod rampe, nema nove odluke | kamera ne vidi pločicu: **Otvori ulaz/izlaz** ili tipka na rampi; tehničar provjerava kameru |
+| rampa se spušta dok vozilo još prolazi | – | **Otvori ulaz/izlaz**; rampa nema senzor, zatvara se 2 s nakon što kamera izgubi vozilo |
 | senzor mjesta ne radi | mjesto sivo, alarm "Senzor mjesta ne radi" | provjeri kabel senzora (oznaka `S-P0x`) |
 | ThingsBoard ne radi | dashboard se ne osvježava | **garaža i dalje radi**; podaci će se pojaviti kad se ThingsBoard vrati |
 

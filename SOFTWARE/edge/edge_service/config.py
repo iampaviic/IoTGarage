@@ -21,6 +21,7 @@ class GateCameraConfig:
     camera_id: str
     roi: Optional[Tuple[float, float, float, float]] = None   # (x0, y0, x1, y1) fractions
     camera: Optional[str] = None                              # own camera for this gate (else shared)
+    presence: bool = True                                     # watch this camera for arriving vehicles
 
 
 @dataclass
@@ -34,9 +35,21 @@ class AccessConfig:
     gate_command_retries: int = 1
     alpr_timeout_s: float = 10.0
     spot_timeout_s: float = 90.0
+    close_after_pass_s: float = 2.0   # camera has not seen the vehicle for this long -> CLOSE
+    hold_open_s: float = 4.0          # re-send OPEN this often while the let-in vehicle is still seen
     exit_fuzzy_match: bool = False
     alpr_failure_alert_after: int = 3
     spot_assign_window_s: float = 300.0
+
+
+@dataclass
+class PresenceConfig:
+    """The camera replaces a sensor at the barrier: a plate in the frame = a vehicle at the gate."""
+    enabled: bool = True              # ignored for source: images (photos are not a live lane)
+    interval_s: float = 0.25          # time between two looks at each gate
+    min_confidence: float = 0.75      # plate detector score that counts as a vehicle (false hits stay < 0.75)
+    on_frames: int = 3                # hits in a row -> vehicle arrived
+    off_frames: int = 6               # misses in a row -> vehicle gone
 
 
 @dataclass
@@ -47,8 +60,10 @@ class AlprConfig:
     height: int = 720
     images_dir: Optional[str] = None
     frames_per_trigger: int = 3
-    # default: ONE camera that is moved between the entrance and the exit mount
-    # (see PROJEKT/maketa/nacrt-makete.md); with two cameras set `camera` per gate
+    presence: PresenceConfig = field(default_factory=PresenceConfig)
+    # default: ONE camera shared by both gates (works with whatever is plugged in); the camera also
+    # detects arriving vehicles, so the model needs one camera per gate: set `camera` per gate
+    # (see edge.example.yaml and PROJEKT/maketa/nacrt-makete.md)
     gates: Dict[str, GateCameraConfig] = field(default_factory=lambda: {
         "entrance": GateCameraConfig("entrance-camera"),
         "exit": GateCameraConfig("exit-camera"),
@@ -91,12 +106,14 @@ class EdgeConfig:
         _update(cfg.access, data.get("access", {}))
         alpr = dict(data.get("alpr", {}))
         gates = alpr.pop("gates", None)
+        _update(cfg.alpr.presence, alpr.pop("presence", None) or {})
         _update(cfg.alpr, alpr)
         if gates:
             cfg.alpr.gates = {
                 name: GateCameraConfig(camera_id=v.get("camera_id", name + "-camera"),
                                        roi=tuple(v["roi"]) if v.get("roi") else None,
-                                       camera=str(v["camera"]) if v.get("camera") is not None else None)
+                                       camera=str(v["camera"]) if v.get("camera") is not None else None,
+                                       presence=bool(v.get("presence", True)))
                 for name, v in gates.items()
             }
         _update(cfg.privacy, data.get("privacy", {}))

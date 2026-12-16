@@ -1,7 +1,6 @@
 {
   "gate": "ENTRANCE",
   "state": "OPEN",
-  "vehiclePresent": true,
   "requestId": "req-1024",
   "success": true,
   "reason": null,

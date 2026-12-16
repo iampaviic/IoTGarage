@@ -26,7 +26,7 @@
 #endif
 #if USE_LED_STRIP
 #include <Adafruit_NeoPixel.h>
-Adafruit_NeoPixel strip(SPOT_COUNT, LED_STRIP_PIN, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel strip(LED_COUNT, LED_STRIP_PIN, NEO_GRB + NEO_KHZ800);
 #endif
 
 WiFiClient wifiClient;
@@ -63,15 +63,17 @@ float readDistanceCm(const SpotPins& s) {
     return us * 0.0343f / 2.0f;
 }
 
+// the spot's LED in the strip: green free, red occupied, blue unknown
 void showLed(uint8_t i) {
 #if USE_LED_STRIP
+    if (SPOT_LED[i] >= LED_COUNT) return;
     uint32_t c;
     switch (filters[i].state()) {
         case SpotState::Free: c = strip.Color(0, 255, 0); break;
         case SpotState::Occupied: c = strip.Color(255, 0, 0); break;
         default: c = strip.Color(0, 0, 255); break;
     }
-    strip.setPixelColor(i, c);
+    strip.setPixelColor(SPOT_LED[i], c);
     strip.show();
 #endif
 }
@@ -190,9 +192,9 @@ void handleSerial() {
         pos = 0;
         if (!strcmp(line, "status")) {
             for (uint8_t i = 0; i < SPOT_COUNT; i++)
-                Serial.printf("%s %-8s filtered=%.1f raw=%.1f status=%s%s\n", SPOTS[i].id, filters[i].stateName(),
-                              filters[i].filteredCm(), lastRawCm[i], filters[i].statusName(),
-                              simOverride[i] >= 0 ? " (SIM)" : "");
+                Serial.printf("%s %-8s filtered=%.1f raw=%.1f status=%s led=%u%s\n", SPOTS[i].id,
+                              filters[i].stateName(), filters[i].filteredCm(), lastRawCm[i], filters[i].statusName(),
+                              (unsigned)SPOT_LED[i], simOverride[i] >= 0 ? " (SIM)" : "");
             Serial.printf("WiFi=%d MQTT=%d time=%d\n", WiFi.status() == WL_CONNECTED, mqtt.connected(), timeValid());
         } else if (!strcmp(line, "cal")) {
             calibration = !calibration;
@@ -234,7 +236,11 @@ void setup() {
 #if USE_LED_STRIP
     strip.begin();
     strip.setBrightness(LED_BRIGHTNESS);
-    for (uint8_t i = 0; i < SPOT_COUNT; i++) showLed(i);
+    strip.clear();  // LEDs between the spots stay off
+    for (uint8_t i = 0; i < SPOT_COUNT; i++) {
+        if (SPOT_LED[i] >= LED_COUNT) Serial.printf("config: SPOT_LED[%u]=%u is outside the strip\n", i, SPOT_LED[i]);
+        showLed(i);
+    }
 #endif
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);

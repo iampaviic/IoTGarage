@@ -116,8 +116,7 @@ def demo(drv) -> None:
     print("\n=== 4. pokušaj izlaska vozila bez sesije")
     d = drv.arrive("exit", "KA4321ZZ")
     print("    odluka: %s (%s)" % (d["decision"], d["reason"]))
-    drv.presence("exit", False)
-    drv.vehicle_at("exit", None)
+    drv.leave("exit")
     time.sleep(1)
     print("\n=== 5. ZG1234AB izlazi (demo naplata: 1 min = 1 h)")
     time.sleep(2)
@@ -150,7 +149,7 @@ def main(argv=None) -> int:
             print("Upravljanje (u drugom terminalu):\n"
                   "  python -m garage_contract.monitor\n"
                   "  python -m garage_contract.monitor --pub garage/sim/vehicle/entrance '{\"plate\":\"ZG1234AB\"}' --retain\n"
-                  "  python -m garage_contract.monitor --pub garage/sim/gate/entrance/presence '{\"present\":true}'\n"
+                  "      (autić pred kamerom ulaza; '{\"plate\":null}' = autić je otišao)\n"
                   "  python -m garage_contract.monitor --pub garage/sim/spot/P03 '{\"occupied\":true}'\n"
                   "Ctrl+C za kraj.")
             while True:

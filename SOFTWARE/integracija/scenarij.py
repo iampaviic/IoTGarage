@@ -83,20 +83,21 @@ class Driver:
 
     # -------------------------------------------------------------- actions
     def vehicle_at(self, gate: str, plate: Optional[str], quality: str = "good") -> None:
+        """Put a car in front of the (simulated) gate camera; plate=None = the car is gone."""
         self.pub(topics.sim_vehicle(gate), {"plate": plate, "quality": quality}, retain=True)
 
-    def presence(self, gate: str, present: bool) -> None:
-        self.pub(topics.sim_gate_presence(gate), {"present": present})
+    def leave(self, gate: str) -> None:
+        """The car drives away from the gate (or through it): the camera no longer sees it."""
+        self.vehicle_at(gate, None)
 
     def spot(self, spot: str, occupied: Optional[bool]) -> None:
         self.pub(topics.sim_spot(spot), {"occupied": occupied})
 
     def arrive(self, gate: str, plate: str, quality: str = "good") -> Dict[str, Any]:
-        """Vehicle stops at the barrier; returns the final decision (GRANTED/DENIED/MANUAL_REQUIRED)."""
-        self.vehicle_at(gate, plate, quality)
-        time.sleep(0.2)
+        """Vehicle stops at the barrier, the camera sees it and the reading starts;
+        returns the final decision (GRANTED/DENIED/MANUAL_REQUIRED)."""
         since = self.mark()
-        self.presence(gate, True)
+        self.vehicle_at(gate, plate, quality)
         direction = topics.GATE_TO_DIRECTION[gate]
         return self.wait_for(topics.ACCESS_DECISION,
                              lambda p: p["direction"] == direction and p["decision"] != "RETRY",
@@ -114,8 +115,7 @@ class Driver:
         if not state or state.get("state") != "OPEN":
             self.wait_for(topics.gate_state(gate), lambda p: p["state"] == "OPEN", timeout=10)
         since = self.mark()
-        self.presence(gate, False)
-        self.vehicle_at(gate, None)
+        self.leave(gate)  # camera loses the car -> access control closes the barrier
         self.wait_for(topics.gate_state(gate), lambda p: p["state"] == "CLOSED", timeout=20, since=since)
 
     def drive_in(self, plate: str, spot: Optional[str] = None) -> Dict[str, Any]:

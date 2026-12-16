@@ -48,10 +48,15 @@ class Harness:
             "spotId": spot, "state": state, "occupied": {"FREE": False, "OCCUPIED": True}.get(state),
             "sensorStatus": "OK" if state != "UNKNOWN" else "TIMEOUT", "timestamp": None})
 
-    def gate(self, gate, state, present, request_id=None, success=True):
+    def gate(self, gate, state, request_id=None, success=True):
         self.ctrl.on_gate_state("garage/gate/%s/state" % gate, {
-            "gate": gate.upper(), "state": state, "vehiclePresent": present, "requestId": request_id,
-            "success": success, "timestamp": None})
+            "gate": gate.upper(), "state": state, "requestId": request_id, "success": success, "timestamp": None})
+
+    def presence(self, gate, present):
+        """The camera sees a vehicle at the gate (or no longer sees it)."""
+        self.ctrl.on_presence("garage/alpr/%s/presence" % gate, {
+            "gate": gate.upper(), "vehiclePresent": present, "cameraId": gate + "-camera",
+            "detectionConfidence": 0.9 if present else 0.1, "timestamp": "2026-10-19T08:00:00Z"})
 
     def alpr(self, gate, plate, conf, status="OK", request_id=None):
         trig = self.last("garage/alpr/%s/trigger" % gate)
@@ -61,9 +66,9 @@ class Harness:
             "detectionConfidence": 0.9, "ocrConfidence": conf, "accepted": conf >= 0.85,
             "timestamp": "2026-10-19T08:00:00Z"})
 
-    def ack_last_command(self, gate, state="OPEN", present=True):
+    def ack_last_command(self, gate, state="OPEN"):
         cmd = self.last("garage/gate/%s/command" % gate)
-        self.gate(gate, state, present, cmd["requestId"])
+        self.gate(gate, state, cmd["requestId"])
         return cmd
 
 
@@ -72,14 +77,16 @@ def h():
     h = Harness()
     for i in range(1, 5):
         h.spot("P%02d" % i, "FREE")
-    h.gate("entrance", "CLOSED", False)
-    h.gate("exit", "CLOSED", False)
+    h.gate("entrance", "CLOSED")
+    h.gate("exit", "CLOSED")
+    h.presence("entrance", False)
+    h.presence("exit", False)
     return h
 
 
 def test_full_entry_park_exit_flow(h):
-    # vehicle arrives -> ALPR is triggered
-    h.gate("entrance", "CLOSED", True)
+    # camera sees a vehicle at the entrance -> ALPR is triggered
+    h.presence("entrance", True)
     assert h.last("garage/alpr/entrance/trigger")["reason"] == "VEHICLE_DETECTED"
     # confident reading -> gate opens, session opened
     h.alpr("entrance", "ZG1234AB", 0.93)
@@ -89,16 +96,19 @@ def test_full_entry_park_exit_flow(h):
     assert dec["decision"] == "GRANTED" and dec["gateRequestId"] == cmd["requestId"]
     assert h.last("garage/session/event")["eventType"] == "SESSION_OPENED"
     h.ack_last_command("entrance")
-    h.gate("entrance", "OPEN", False)          # car passed
+    h.presence("entrance", False)              # car passed: camera no longer sees it
     assert "entrance" not in h.ctrl.transactions
+    h.advance(2.1)                             # ... and 2 s later the barrier closes
+    assert h.last("garage/gate/entrance/command")["command"] == "CLOSE"
+    assert h.last("garage/gate/entrance/command")["reason"] == "VEHICLE_PASSED"
     h.spot("P03", "OCCUPIED")                  # parks on P03
     assert h.store.find_active("ZG1234AB").spot_id == "P03"
     assert h.last("garage/summary")["freeSpots"] == 3
 
-    # 77 minutes later at the exit
-    h.advance(77 * 60)
+    # 77 minutes after entering, at the exit
+    h.advance(77 * 60 - 2.1)
     h.spot("P03", "FREE")
-    h.gate("exit", "CLOSED", True)
+    h.presence("exit", True)
     h.alpr("exit", "ZG1234AB", 0.91)
     closed = h.last("garage/session/event")
     assert closed["eventType"] == "SESSION_CLOSED"
@@ -109,7 +119,7 @@ def test_full_entry_park_exit_flow(h):
 
 
 def test_low_confidence_retries_then_needs_operator(h):
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.75)
     assert h.last("garage/access/decision")["decision"] == "RETRY"
     assert h.last("garage/gate/entrance/command") is None
@@ -133,7 +143,7 @@ def test_low_confidence_retries_then_needs_operator(h):
 
 
 def test_very_low_confidence_goes_straight_to_operator(h):
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.4)
     assert h.last("garage/access/decision")["decision"] == "MANUAL_REQUIRED"
     assert h.last("garage/gate/entrance/command") is None
@@ -146,7 +156,7 @@ def test_full_garage_is_denied():
     assert h.last("garage/summary")["full"] is True
     alert = h.last("garage/system/alert")
     assert alert["type"] == "GARAGE_FULL" and alert["active"]
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.95)
     assert h.last("garage/access/decision")["reason"] == "GARAGE_FULL"
 
@@ -169,13 +179,13 @@ def test_active_sessions_reserve_spots(h):
 
 def test_vehicle_cannot_enter_twice(h):
     h.store.open_session("ZG1234AB", entry_time=h.now)
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.95)
     assert h.last("garage/access/decision")["reason"] == "ALREADY_INSIDE"
 
 
 def test_exit_without_session_is_denied(h):
-    h.gate("exit", "CLOSED", True)
+    h.presence("exit", True)
     h.alpr("exit", "RI555X", 0.95)
     assert h.last("garage/access/decision")["reason"] == "NO_ACTIVE_SESSION"
     assert h.last("garage/gate/exit/command") is None
@@ -185,17 +195,17 @@ def test_allowlist_policy():
     h = Harness(policy="allowlist")
     h.spot("P01", "FREE")
     h.store.allow("ZG1234AB")
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ST555B", 0.95)
     assert h.last("garage/access/decision")["reason"] == "NOT_ON_ALLOWLIST"
-    h.gate("entrance", "CLOSED", False)
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", False)              # backs out
+    h.presence("entrance", True)               # next car
     h.alpr("entrance", "ZG1234AB", 0.95)
     assert h.last("garage/access/decision")["decision"] == "GRANTED"
 
 
 def test_gate_without_ack_is_resent_then_alarm(h):
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.95)
     first = h.last("garage/gate/entrance/command")
     h.advance(3.5)
@@ -205,7 +215,7 @@ def test_gate_without_ack_is_resent_then_alarm(h):
     alert = h.last("garage/system/alert")
     assert alert["type"] == "GATE_NO_ACK" and alert["active"] and alert["gate"] == "ENTRANCE"
     # a later successful ack clears the alarm
-    h.gate("entrance", "OPEN", True, request_id=None)
+    h.gate("entrance", "OPEN")
     h.ctrl.on_manual("garage/access/manual", {"requestId": "m2", "action": "OPEN_GATE", "gate": "ENTRANCE",
                                               "timestamp": "2026-10-19T08:00:00Z"})
     h.ack_last_command("entrance")
@@ -214,7 +224,7 @@ def test_gate_without_ack_is_resent_then_alarm(h):
 
 def test_duplicate_alpr_answer_is_ignored(h):
     """QoS 1 may deliver the same ALPR event twice: the second copy must not produce a second decision."""
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.93)
     first = h.last("garage/alpr/entrance/trigger")["requestId"]
     decisions = len(h.all("garage/access/decision"))
@@ -224,7 +234,7 @@ def test_duplicate_alpr_answer_is_ignored(h):
 
 
 def test_late_answer_to_previous_attempt_is_ignored(h):
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.alpr("entrance", "ZG1234AB", 0.75)                 # attempt 1 -> RETRY
     old = h.all("garage/alpr/entrance/trigger")[0]["requestId"]
     h.advance(1)                                           # attempt 2 triggered with a new requestId
@@ -237,7 +247,7 @@ def test_late_answer_to_previous_attempt_is_ignored(h):
 
 
 def test_alpr_timeout_counts_as_camera_error(h):
-    h.gate("entrance", "CLOSED", True)
+    h.presence("entrance", True)
     h.advance(11)
     dec = h.last("garage/access/decision")
     assert dec["decision"] == "RETRY" and dec["reason"] == "CAMERA_ERROR"
@@ -245,16 +255,16 @@ def test_alpr_timeout_counts_as_camera_error(h):
 
 def test_repeated_alpr_failures_raise_alert(h):
     for _ in range(3):
-        h.gate("entrance", "CLOSED", True)
+        h.presence("entrance", True)
         h.alpr("entrance", None, 0.0, status="NO_PLATE")
-        h.gate("entrance", "CLOSED", False)
+        h.presence("entrance", False)
     alert = h.last("garage/system/alert")
     assert alert["type"] == "ALPR_REPEATED_FAILURE" and alert["active"]
 
 
 def test_vehicle_leaving_cancels_transaction(h):
-    h.gate("entrance", "CLOSED", True)
-    h.gate("entrance", "CLOSED", False)
+    h.presence("entrance", True)
+    h.presence("entrance", False)
     assert "entrance" not in h.ctrl.transactions
     # a late ALPR answer must not open the gate for nobody
     h.ctrl.on_alpr_event("garage/alpr/entrance/event", {
@@ -284,3 +294,83 @@ def test_manual_exit_without_session_opens_and_logs(h):
                                               "timestamp": "2026-10-19T08:00:00Z"})
     assert h.last("garage/gate/exit/command")["reason"] == "MANUAL"
     assert any(e["type"] == "EXIT_WITHOUT_SESSION" for e in h.store.events())
+
+
+# ---------------------------------------------------------------- camera presence, closing, hold-open
+def let_in(h, plate="ZG1234AB"):
+    h.presence("entrance", True)
+    h.alpr("entrance", plate, 0.95)
+    h.ack_last_command("entrance", "OPENING")
+    h.advance(1)
+    h.gate("entrance", "OPEN")
+
+
+def test_barrier_closes_only_after_the_vehicle_is_gone(h):
+    let_in(h)
+    h.presence("entrance", False)
+    h.advance(1)
+    assert h.last("garage/gate/entrance/command")["command"] == "OPEN"   # not yet
+    h.advance(1.1)
+    cmd = h.last("garage/gate/entrance/command")
+    assert (cmd["command"], cmd["reason"]) == ("CLOSE", "VEHICLE_PASSED")
+
+
+def test_vehicle_seen_again_cancels_the_close(h):
+    let_in(h)
+    h.presence("entrance", False)
+    h.advance(1)
+    h.presence("entrance", True)               # next car already at the open barrier
+    h.advance(5)
+    assert all(c["command"] != "CLOSE" for c in h.all("garage/gate/entrance/command"))
+    assert "entrance" not in h.ctrl.transactions  # no reading while the barrier is open
+
+
+def test_barrier_is_held_open_while_the_let_in_vehicle_is_still_seen(h):
+    let_in(h)
+    for _ in range(4):
+        h.advance(2)
+        h.ack_last_command("entrance")
+    holds = [c for c in h.all("garage/gate/entrance/command") if c["reason"] == "HOLD_OPEN"]
+    assert len(holds) == 2 and all(c["command"] == "OPEN" and c["plate"] == "ZG1234AB" for c in holds)
+    h.presence("entrance", False)
+    h.advance(2.1)
+    assert h.last("garage/gate/entrance/command")["command"] == "CLOSE"
+
+
+def test_denied_vehicle_does_not_hold_the_barrier(h):
+    h.presence("exit", True)
+    h.alpr("exit", "RI555X", 0.95)             # no session -> DENIED, gate stays closed
+    h.advance(10)
+    assert h.all("garage/gate/exit/command") == []
+
+
+def test_operator_close_stops_hold_open(h):
+    let_in(h)
+    h.ctrl.on_manual("garage/access/manual", {"requestId": "m4", "action": "CLOSE_GATE", "gate": "ENTRANCE",
+                                              "timestamp": "2026-10-19T08:00:00Z"})
+    h.ack_last_command("entrance", "CLOSING")
+    h.advance(1)
+    h.gate("entrance", "CLOSED")
+    h.advance(10)
+    assert h.last("garage/gate/entrance/command")["command"] == "CLOSE"
+
+
+def test_manual_open_gate_does_not_block_the_next_vehicle(h):
+    h.ctrl.on_manual("garage/access/manual", {"requestId": "m5", "action": "OPEN_GATE", "gate": "EXIT",
+                                              "timestamp": "2026-10-19T08:00:00Z"})
+    assert "exit" not in h.ctrl.transactions
+    h.ack_last_command("exit", "OPEN")
+    h.advance(10)
+    h.gate("exit", "CLOSED")                   # closed on its own
+    h.presence("exit", True)
+    assert h.last("garage/alpr/exit/trigger")["reason"] == "VEHICLE_DETECTED"
+
+
+def test_without_camera_presence_a_tool_trigger_is_a_new_vehicle():
+    h = Harness()
+    h.spot("P01", "FREE")
+    h.gate("exit", "CLOSED")
+    for rid in ("tool-1", "tool-2"):           # e.g. source: images, triggers from the monitor
+        h.alpr("exit", "RI555X", 0.95, request_id=rid)
+        assert h.last("garage/access/decision")["reason"] == "NO_ACTIVE_SESSION"
+    assert len(h.all("garage/access/decision")) == 2

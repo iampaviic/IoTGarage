@@ -55,13 +55,13 @@ Rezultati svih testova (automatskih, u simulaciji i na maketi) vode se u
 
 ```mermaid
 flowchart LR
-  S[ESP32 senzora<br/>6x HC-SR04] -- MQTT --> M[(Mosquitto)]
-  R[ESP32 rampi<br/>2x servo, IR] <-- MQTT --> M
-  C[USB kamera] --> A[ALPR + OCR]
+  S[ESP32 senzora<br/>6x HC-SR04, LED traka] -- MQTT --> M[(Mosquitto)]
+  R[ESP32 rampi<br/>2x servo, tipke] <-- MQTT --> M
+  C[2x USB kamera] --> A[ALPR + OCR<br/>+ dolazak vozila]
   A <--> M
   AC[Access control<br/>+ SQLite sesije] <--> M
   M <--> B[Bridge + buffer] -- gateway API --> TB[ThingsBoard]
-  subgraph Edge računalo
+  subgraph Edge računalo: Jetson Orin Nano
     M
     A
     AC
