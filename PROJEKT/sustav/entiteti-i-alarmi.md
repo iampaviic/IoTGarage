@@ -1,44 +1,52 @@
 # Entiteti, telemetrija i alarmi u ThingsBoardu
 
-Sve stvara `provision/provision.py`; telemetriju šalje bridge (`bridge/tb_bridge/mapping.py`).
+Odabrana je varijanta B ([D-014](../upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): uređaji
+šalju podatke izravno ThingsBoardu, a rule chain donosi odluke. Ključevi telemetrije i RPC metode opisani su u
+[komunikacijskom ugovoru 2.0](komunikacijski-ugovor.md). Entitete stvara `SOFTWARE/thingsboard/provision/provision.py`,
+koji za varijantu B treba doraditi (gateway uređaji, atributi asseta, uvoz rule chaina).
 
 ## Asset
 
-| ime | tip | atributi (server) | relacije |
-|---|---|---|---|
-| Garage | Garage | `name`, `totalSpots`, `address`, `timezone` | `Contains` → svi uređaji (alarmi se propagiraju na asset) |
+| ime | tip | atributi (server) | telemetrija | relacije |
+|---|---|---|---|---|
+| Garage | Garage | `name`, `totalSpots`, `address`, `timezone`, `policy`, `allowlist`, `acceptThreshold`, `pricingProfile`, `freeSpots`, `activeSessions` | `decision`, `decisionReason`, `direction`, `plate`, `confidence`, `manual`, `operator`, `entry`, `exit`, `sessionId`, `durationMin`, `price`, `entryMode`, `exitMode`, `manualRequired`, `full` | `Contains` → svi uređaji (alarmi se propagiraju na asset) |
 
 ## Uređaji
 
-| uređaj | profil | izvor (MQTT) | telemetrija | atributi (server) |
+| uređaj | profil | spaja se preko | telemetrija | atributi (server) |
 |---|---|---|---|---|
-| ParkingSpot-01 … 06 | ParkingSpot | `garage/parking/spot/P0x/telemetry` | `state`, `stateCode` (0 slobodno, 1 zauzeto, −1 nepoznato), `occupied`, `distanceCm`, `sensorStatus` | `spotId`, `name`, `index`, `xPos`, `yPos` |
-| EntranceGate, ExitGate | Gate | `garage/gate/<gate>/state`, alert `GATE_NO_ACK` | `state`, `stateCode` (0 CLOSED, 1 OPENING, 2 OPEN, 3 CLOSING), `vehiclePresent` (iz `garage/alpr/<gate>/presence`, kamera), `lastRequestId`, `lastCommandSuccess`, `lastCommandReason`, `lastSource`, `ackTimeout` | `gate`, `name` |
-| ALPR-Entrance, ALPR-Exit | ALPR | `garage/alpr/<gate>/event`, alert `ALPR_REPEATED_FAILURE` | `plate`, `status`, `ocrConfidence`, `detectionConfidence`, `accepted`, `processingMs`, `consecutiveFailures`, `alprFailing` | `gate`, `name` |
-| Garage-Edge (gateway) | GarageEdge | `garage/summary`, `access/decision`, `session/event`, `system/alert` | `freeSpots`, `occupiedSpots`, `unknownSpots`, `totalSpots`, `occupancyPct`, `activeSessions`, `full`, `decision*`, `manualRequired`, `entry`, `exit`, `durationMin`, `price`, `session*`, `alert_<TIP>`, `lastAlert` | `name`, `totalSpots` |
-| esp32-spots, esp32-gates, access-control, alpr-service, tb-bridge, … | Controller | `garage/system/heartbeat`, `garage/system/status/<id>` | `online`, `uptimeS`, `rssi`, `freeHeap`, `fwVersion`, `ip`, `deviceType` | – (stvara ih gateway automatski) |
+| esp32-spots | SpotController (gateway) | vlastiti token | `freeSpots`, `occupiedSpots`, `unknownSpots`, `rssi`, `uptimeS`, `fwVersion` | – |
+| ParkingSpot-01 … 06 | ParkingSpot | `esp32-spots` | `state`, `stateCode` (0 slobodno, 1 zauzeto, −1 nepoznato), `occupied`, `distanceCm`, `sensorStatus` | `spotId`, `name`, `index`, `xPos`, `yPos` |
+| esp32-gates | GateController (gateway) | vlastiti token | `rssi`, `uptimeS`, `fwVersion` | – |
+| EntranceGate, ExitGate | Gate | `esp32-gates` | `state`, `stateCode` (0 CLOSED, 1 OPENING, 2 OPEN, 3 CLOSING), `source`, `lastReason`; rule chain dodaje `ackTimeout` | `gate`, `name` |
+| alpr-service | AlprService (gateway) | vlastiti token | `uptimeS`, `version`, `cameraOk` | – |
+| ALPR-Entrance, ALPR-Exit | ALPR | `alpr-service` | `vehiclePresent`, `presenceEvent`, `detectionConfidence`; rule chain nakon svakog `readPlate` sprema `plate`, `status`, `ocrConfidence`, `processingMs`, `alprFailing` | `gate`, `name` |
 
-Za analitiku: `entry`/`exit` = 1 po događaju → zbroj po satu = broj ulazaka/izlazaka; `durationMin` i `price`
-šalju se pri zatvaranju sesije → prosjek / zbroj po danu.
+Uređaj `Garage-Edge` (gateway bridgea) i uređaji `access-control` i `tb-bridge` pripadaju varijanti A i u
+varijanti B se ne stvaraju.
 
-## Pravila alarma (profili uređaja)
+Za analitiku: `entry`/`exit` = 1 po događaju na assetu → zbroj po satu = broj ulazaka/izlazaka; `durationMin` i
+`price` šalju se pri zatvaranju sesije → prosjek / zbroj po danu. Dashboardi zato čitaju asset `Garage` umjesto
+uređaja `Garage-Edge`.
 
-| profil | alarm | ozbiljnost | stvara se kad | gasi se kad |
+## Pravila alarma
+
+| gdje | alarm | ozbiljnost | stvara se kad | gasi se kad |
 |---|---|---|---|---|
-| ParkingSpot | Senzor mjesta ne radi | MAJOR | `sensorStatus` ∉ {OK, SIMULATED} (TIMEOUT, OUT_OF_RANGE, OFFLINE) | `sensorStatus` ∈ {OK, SIMULATED} |
-| Gate | Rampa ne potvrđuje naredbe | MAJOR | `ackTimeout = true` | `ackTimeout = false` (sljedeća uspješna potvrda) |
-| ALPR | ALPR uzastopno ne uspijeva | MAJOR | `alprFailing = true` (3 neuspjela čitanja zaredom) | `alprFailing = false` |
-| GarageEdge | Garaža puna | WARNING | `full = true` | `full = false` |
-| GarageEdge | Potrebna ručna intervencija | WARNING | `manualRequired = true` | sljedeća odluka |
-| Controller | Uređaj nije dostupan | MAJOR | `online = false` (MQTT Last Will) | `online = true` |
+| profil ParkingSpot | Senzor mjesta ne radi | MAJOR | `sensorStatus` ∉ {OK, SIMULATED} | `sensorStatus` ∈ {OK, SIMULATED} |
+| profil Gate | Rampa ne potvrđuje naredbe | MAJOR | `ackTimeout = true` (RPC `open`/`close` istekao) | `ackTimeout = false` (sljedeći uspješan RPC) |
+| profil ALPR | ALPR uzastopno ne uspijeva | MAJOR | `alprFailing = true` (3 nepouzdana ili neuspjela `readPlate` zaredom) | `alprFailing = false` |
+| asset Garage | Garaža puna | WARNING | `full = true` | `full = false` |
+| asset Garage | Potrebna ručna intervencija | WARNING | `manualRequired = true` | operater odluči |
+| profili gatewaya | Uređaj nije dostupan | MAJOR | atribut `active = false` (ThingsBoard ga postavlja nakon *inactivity timeouta*) | `active = true` |
 
-"Nema podataka sa senzora" pokriva se dvostruko: Last Will ESP32-a (`online=false` → sva njegova mjesta
-`OFFLINE`) i firmware (`TIMEOUT` nakon 5 neuspjelih mjerenja).
+Kad `esp32-spots` nije aktivan, rule chain njegova mjesta ne broji kao slobodna; firmware sam javlja `TIMEOUT`
+nakon 5 neuspjelih mjerenja jednog senzora.
 
 ## RPC (gumbi na dashboardu)
 
 | uređaj | metoda | parametri | što se dogodi |
 |---|---|---|---|
-| EntranceGate / ExitGate | `open`, `close` | – | `garage/access/manual` OPEN_GATE/CLOSE_GATE (access control bilježi i šalje naredbu) |
-| Garage-Edge | `approveEntry`, `approveExit` | `{"plate": "ZG1234AB"}` (opcionalno; inače zadnja očitana) | ručno odobrenje + sesija |
-| Garage-Edge | `deny` | `{"gate": "ENTRANCE"}` | ručno odbijanje |
+| EntranceGate / ExitGate | `open`, `close` | – | rule chain bilježi ručnu radnju (`manual: true`) i prosljeđuje RPC rampi |
+| EntranceGate / ExitGate | `approve` | `{"plate": "ZG1234AB"}` (prazno = zadnja očitana) | rule chain presretne RPC, otvori ili zatvori sesiju i pošalje `open` |
+| EntranceGate / ExitGate | `deny` | `{}` | rule chain bilježi odbijanje i gasi „Potrebna ručna intervencija“ |

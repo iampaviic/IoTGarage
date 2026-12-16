@@ -7,22 +7,21 @@ prošlo ili palo, napomena.
 
 Naredbe se pokreću iz mape `SOFTWARE` s aktiviranim `.venv` ([INSTALL.md](../../SOFTWARE/INSTALL.md)).
 
+Plan je usklađen s varijantom B ([D-014](odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): ESP32 i ALPR
+spajaju se izravno na ThingsBoard na laptopu, a odluke donosi rule chain. Koraci H2, H4, H7, H9 i H10 traže firmware,
+ALPR i rule chain prebačene na [ugovor 2.0](../sustav/komunikacijski-ugovor.md); dok to nije gotovo, isti koraci mogu
+se odraditi po varijanti A (Mosquitto, edge servis), kako je bilo opisano u ranijoj verziji ovog plana.
+
 ## Prije prvog koraka
 
-- U jednom terminalu stalno radi monitor ugovora: `python -m garage_contract.monitor`. Crveno označi svaku poruku
-  koja krši ugovor.
+- U ThingsBoardu prati *Latest telemetry* uređaja i uključi *debug* način na čvorovima rule chaina: vidi se svaka
+  poruka, RPC i odluka.
 - Prije svakog spajanja na ESP32 isključi napajanje i dvaput provjeri žice prema
   [shemi spajanja](../maketa/shema-spajanja.md).
-- Dok Jetson Orin Nano nije spreman, broker može biti laptop. ESP32 tada u `MQTT_HOST` ima adresu laptopa. Mosquitto po
-  zadanom prima samo lokalne veze, pa napravi datoteku `lan.conf`:
-
-  ```
-  listener 1883
-  allow_anonymous true
-  ```
-
-  i pokreni `mosquitto -c lan.conf -v`. Na Windowsu prvo zaustavi servis (`net stop mosquitto` u terminalu
-  pokrenutom kao administrator) i u vatrozidu dopusti pristup na privatnoj mreži.
+- ESP32 i ALPR spajaju se na laptop s ThingsBoardom: `MQTT_HOST` = adresa laptopa, port 1884, korisničko ime =
+  token gateway uređaja. Na Windowsu u vatrozidu dopusti portove 1884 i 8080 na privatnoj mreži.
+- Uređaj koji još ne postoji emuliraj s laptopa naredbom `mosquitto_pub` i tokenom njegovog gatewaya
+  ([ugovor 2.0, Alati](../sustav/komunikacijski-ugovor.md#alati)).
 
 ## Pregled
 
@@ -30,15 +29,15 @@ Naredbe se pokreću iz mape `SOFTWARE` s aktiviranim `.venv` ([INSTALL.md](../..
 |---|---|---|---|---|
 | H0 | napajanje bez elektronike | Patrik, Lovro | prije prvog spajanja | |
 | H1 | jedan ultrazvučni senzor | Toma | KT2 | |
-| H2 | senzori na MQTT-u | Toma | KT2 | `python senzori/simulator/spot_simulator.py` |
+| H2 | senzori na ThingsBoardu (gateway `esp32-spots`) | Toma | KT6 | `mosquitto_pub` s tokenom `esp32-spots` |
 | H3 | svih 6 senzora, kalibracija i test 20× | Toma, Lovro, Patrik | KT5 | |
-| H4 | senzori u ThingsBoardu | Anja | KT2 | simulator senzora + ThingsBoard + `python -m tb_bridge` |
+| H4 | dashboard i brojanje slobodnih mjesta | Anja | KT6 | emulirani `esp32-spots` |
 | H5 | jedan servo | Luka | KT2 | |
 | H6 | obje rampe: tipke, sigurnosni testovi | Luka, Patrik | KT5 | |
-| H7 | rampe na MQTT-u | Luka | KT5 | `python rampe/simulator/gate_simulator.py` |
-| H8 | kamere, detekcija, OCR i dolazak vozila | Sven, Lukas, Patrik | KT2 prva fotografija, KT5 ≥ 90 % | `python -m edge_service read <slike>` na sintetskim slikama |
-| H9 | cijeli ulaz na edge računalu | Lukas, Luka | KT6 | `python integracija/simulacija.py --broker` |
-| H10 | izlaz i ThingsBoard | svi | KT6 | `python integracija/simulacija.py --broker --tb` |
+| H7 | rampe na ThingsBoardu (RPC `open`/`close`) | Luka | KT6 | RPC s dashboarda prema emuliranom `esp32-gates` |
+| H8 | kamere, detekcija (YOLO), OCR i dolazak vozila | Sven, Lukas, Patrik | KT5 ≥ 90 %, KT6 ALPR na ThingsBoardu | OCR na `testdata/crops` |
+| H9 | cijeli ulaz kroz ThingsBoard | Anja, Luka, Lukas | KT6 | rule chain s emuliranim ALPR-om i rampama |
+| H10 | izlaz, naplata i ručno odobravanje | svi | KT6 | rule chain s emuliranim uređajima |
 | H11 | testovi otpornosti i proba demonstracije | svi | KT7 | `pytest integracija/tests -v` (isto vrti CI) |
 
 ## H0. Napajanje bez elektronike
@@ -65,14 +64,14 @@ Treba: ESP32 senzora, jedan HC-SR04, otpornici 1 kΩ i 2 kΩ (ili 2 × 1 kΩ), p
 
 Uspjeh (TC-S01): prazno ~14 cm, s autićem ~6–7 cm, razlika veća od 4 cm.
 
-## H2. Senzori na MQTT-u
+## H2. Senzori na ThingsBoardu
 
-1. U `secrets.h` upiši Wi-Fi i `MQTT_HOST` (laptop s `lan.conf` ili Jetson) pa ponovno učitaj firmware.
+1. U `secrets.h` upiši Wi-Fi, adresu laptopa, port 1884 i token gatewaya `esp32-spots` pa ponovno učitaj firmware.
 2. Serijski `status` mora javiti `WiFi=1 MQTT=1`.
-3. U monitoru su poruke `garage/parking/spot/P01/telemetry` zelene.
+3. U ThingsBoardu uređaji `ParkingSpot-01` … `06` imaju svježu telemetriju `state`, a `esp32-spots` ima `freeSpots`.
 4. Serijski `sim 3 1` simulira zauzeto P03, `sim off` vraća mjerenje.
 
-Uspjeh: poruke svih 6 mjesta su zelene, promjena stanja stiže za manje od 1 s.
+Uspjeh: svih 6 mjesta je u ThingsBoardu, promjena stanja stiže za manje od 1 s.
 
 ## H3. Svih 6 senzora, kalibracija i test 20×
 
@@ -92,17 +91,19 @@ Uspjeh: poruke svih 6 mjesta su zelene, promjena stanja stiže za manje od 1 s.
    MQTT_HOST=192.168.1.10 python senzori/tools/provjera_20x.py --all --cycles 20 --out testni-zapis-senzori.md
    ```
    U Windows PowerShellu adresu brokera postavi prije naredbe: `$env:MQTT_HOST="192.168.1.10"`.
+   Alat sluša Mosquitto (teme varijante A), pa se test radi s Mosquittom na laptopu dok firmware još ima varijantu A;
+   za firmware varijante B alat treba prilagoditi (čitanje preko REST API-ja ThingsBoarda ili serijskog porta).
 
 Uspjeh (TC-S02): 20/20 ciklusa i točno 40 promjena po mjestu. Svaka dodatna promjena je treperenje.
 
-## H4. Senzori u ThingsBoardu
+## H4. Dashboard i brojanje slobodnih mjesta
 
-1. ThingsBoard radi na laptopu ([INSTALL.md §4](../../SOFTWARE/INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram)).
-2. Bridge na Jetsonu pokreće Docker. Dok Jetsona nema, pokreni ga na laptopu: `python -m tb_bridge` (zadano je
-   `MQTT_HOST=localhost`, `TB_HOST=localhost`, `TB_MQTT_PORT=1884`).
+1. ThingsBoard radi na laptopu ([INSTALL.md §4](../../SOFTWARE/INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram)),
+   s gateway uređajima i rule chainom za varijantu B.
+2. Rule chain prepisuje `freeSpots` s `esp32-spots` na asset `Garage`.
 3. Stavi i makni autić na jednom mjestu i izmjeri vrijeme štopericom.
 
-Uspjeh (TC-T01): tlocrt na dashboardu promijeni boju za manje od 3 s.
+Uspjeh (TC-T01): tlocrt na dashboardu promijeni boju za manje od 3 s, a broj slobodnih mjesta na assetu je točan.
 
 ## H5. Jedan servo
 
@@ -125,18 +126,14 @@ Uspjeh: ruka se glatko otvara i zatvara, a ESP32 se pritom ne resetira.
 
 Uspjeh: svi sigurnosni testovi prolaze i upisani su u zapisnik.
 
-## H7. Rampe na MQTT-u
+## H7. Rampe na ThingsBoardu
 
-1. U `secrets.h` upiši Wi-Fi i `MQTT_HOST`, ponovno učitaj firmware. Monitor prikazuje zelene
-   `garage/gate/entrance/state`.
-2. Pošalji naredbu s laptopa, bez edge servisa:
-   ```bash
-   python -m garage_contract.monitor --pub garage/gate/entrance/command '{"requestId":"t1","command":"OPEN"}'
-   ```
-   Na Windowsu ovu naredbu pokreni u Git Bashu (dolazi s gitom), jer PowerShell iz nje miče navodnike. Kad edge
-   servis radi, isto napravi `python -m edge_service manual open --gate entrance`.
+1. U `secrets.h` upiši Wi-Fi, adresu laptopa, port 1884 i token gatewaya `esp32-gates`, ponovno učitaj firmware.
+   Uređaji `EntranceGate` i `ExitGate` u ThingsBoardu imaju telemetriju `state`.
+2. Pošalji RPC `open` gumbom na dashboardu ili preko REST API-ja (`POST /api/rpc/twoway/{deviceId}`,
+   `{"method": "open", "params": {"reason": "MANUAL"}}`).
 
-Uspjeh: stanja `OPENING → OPEN → CLOSING → CLOSED` i potvrda s istim `requestId` za manje od 1 s.
+Uspjeh: stanja `OPENING → OPEN → CLOSING → CLOSED` i odgovor na RPC s `success: true` za manje od 1 s.
 
 ## H8. Kamera, detekcija i OCR
 
@@ -152,43 +149,38 @@ Prvo na laptopu, gdje se vidi slika, a tek onda na Jetsonu.
    python alpr/tools/capture_dataset.py --out alpr/dataset/real/v1 --plate ZG1234AB --lighting svijetlo --angle 0 --distance blizu
    ```
    RAZMAK sprema sliku, `q` izlazi. Snimi prvih 10 slika s kamerom na stvarnom položaju.
-4. Detekcija i čitanje:
-   ```bash
-   python alpr/tools/detect_image.py alpr/dataset/real/v1/<slika>.jpg --out alpr/rezultati/probe
-   python -m edge_service read alpr/dataset/real/v1/*.jpg
-   ```
-5. Za KT5 Sven i Lukas snime ≥ 100 slika i izmjere ih (`label_tool.py`, `evaluate_detection.py`,
-   `edge/tools/evaluate_ocr.py`).
+4. Detekcija i čitanje novim ALPR-om (YOLO + fast-plate-ocr, upute u `SOFTWARE/alpr`): YOLO uokviri pločicu, a
+   OCR vrati registraciju i pouzdanost (najmanja vjerojatnost znaka).
+5. Sven i Lukas skupe ≥ 300 označenih isječaka s obje kamere i izmjere točnost i prag pouzdanosti
+   ([ograničenja ALPR-a](../testiranje/ogranicenja-alpr.md)).
+6. Dolazak vozila: ALPR spojen na ThingsBoard kao `alpr-service`. Autić na zaustavnoj crti → na uređaju
+   `ALPR-Entrance` `presenceEvent: ARRIVED` za manje od 1 s; autić prođe ispod rampe → `LEFT`. Prazna traka i
+   autići na parkiralištu ne smiju dati `ARRIVED`; inače suzi ROI kamere.
 
-6. Dolazak vozila: s kamerom na mostu pokreni `python -m edge_service --config edge/edge.yaml alpr` i u monitoru
-   prati `garage/alpr/entrance/presence`. Autić na zaustavnoj crti → `true` za manje od 1 s; autić prođe ispod
-   rampe → `false`. Prazna traka i autići na parkiralištu ne smiju dati `true`; inače suzi `roi` u `edge.yaml`.
+Uspjeh: registracija točna s pouzdanošću iznad praga, a dolazak i odlazak vozila javljaju se u 10 od 10 pokušaja.
+Detekcija ≥ 90 % i 0 pogrešno prihvaćenih čitanja na izmjerenom pragu.
 
-Uspjeh: pločica je uokvirena, izrez ravan i čitljiv, registracija točna s pouzdanošću ≥ 0,85, a dolazak i odlazak
-vozila javljaju se u 10 od 10 pokušaja. Za KT5 detekcija ≥ 90 % i 0 pogrešno prihvaćenih čitanja.
+## H9. Cijeli ulaz kroz ThingsBoard
 
-## H9. Cijeli ulaz na edge računalu
-
-1. Jetson radi s obje kamere ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-jetson-orin-nano)), a
-   oba ESP32 koriste Jetson kao broker.
+1. Jetson radi ALPR s obje kamere ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-jetson-orin-nano)), a
+   oba ESP32 i ALPR spojeni su na ThingsBoard na laptopu.
 2. Autić dođe na ulaz i stane na graničnik.
-3. U monitoru redom: `alpr/entrance/presence` (`vehiclePresent: true`), `alpr/entrance/event` (registracija i
-   pouzdanost), `access/decision GRANTED`, `gate/entrance/command OPEN`. Rampa se otvara.
-4. Gurni autić kroz rampu: `alpr/entrance/presence` (`false`), 2 s kasnije `gate/entrance/command CLOSE`
-   (`VEHICLE_PASSED`). Rampa se zatvara tek kad je autić prošao.
-5. Sesija u bazi, na Jetsonu u mapi `edge/deploy`:
-   ```bash
-   docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml exec edge parking-sessions --db /data/garage.db list --active
-   ```
+3. U *debug* zapisu rule chaina redom: `ALPR-Entrance` `ARRIVED`, RPC `readPlate` i odgovor (registracija i
+   pouzdanost), odluka `GRANTED` na assetu `Garage`, RPC `open` prema `EntranceGate`. Rampa se otvara.
+4. Gurni autić kroz rampu: `ALPR-Entrance` `LEFT`, zatim RPC `close` (`VEHICLE_PASSED`). Rampa se zatvara tek kad
+   je autić prošao.
+5. Sesija je u atributu `activeSessions` asseta `Garage`.
 
-Uspjeh (TC-I01): od zaustavljanja do otvaranja prođe manje od 3 s, sesija je `ACTIVE` s vremenom ulaska, a rampa se
-otvara samo nakon `GRANTED`.
+Uspjeh (TC-I01): od zaustavljanja do otvaranja prođe manje od 3 s, sesija ima vrijeme ulaska, a rampa se otvara
+samo nakon `GRANTED`.
 
 ## H10. Izlaz i ThingsBoard
 
-1. Autić s P03 vozi na izlaz. Stiže `SESSION_CLOSED` s trajanjem i cijenom i rampa se otvara.
+1. Autić s P03 vozi na izlaz. Asset `Garage` dobije `durationMin` i `price`, sesija nestane iz `activeSessions`
+   i rampa se otvara.
 2. Na nadzornom dashboardu su odluke, sesije i alarmi, a na analitičkom ulazak i trajanje.
-3. Gumbi: "Otvori ulaz" i "Ručno odobri ulaz". Za drugi prekrij pločicu: `MANUAL_REQUIRED` → gumb → `GRANTED`.
+3. Gumbi: "Otvori ulaz" i "Ručno odobri ulaz" (RPC `approve`). Za drugi prekrij pločicu: alarm „Potrebna ručna
+   intervencija“ → gumb → `GRANTED`.
 
 Uspjeh: cijeli [demo scenarij](../../PREZENTACIJA/demo-scenarij.md) (koraci 1–13) prolazi bez zastoja.
 
@@ -198,9 +190,9 @@ Na maketi, iz [testnog plana](../testiranje/testni-plan.md):
 
 | test | kako | očekivano |
 |---|---|---|
-| TC-I08 ThingsBoard ne radi | na laptopu `docker compose stop thingsboard`, autić uđe, zatim `start` | ulaz radi; događaji se pojave s izvornim vremenom |
+| TC-I08 ThingsBoard ne radi | na laptopu `docker compose stop thingsboard`, autić dođe na ulaz, zatim `start` | nema automatskog ulaza; tipka otvara rampu, rampa se sama zatvori nakon 10 s; nakon `start` uređaji se sami ponovno spoje |
 | TC-I09 restart ESP32 | tipka EN/RST na oba ESP32 | za manje od 30 s sve radi |
-| TC-I10 restart Jetsona | `sudo reboot` | servisi se sami pokrenu, aktivne sesije ostaju |
+| TC-I10 restart Jetsona i laptopa | `sudo reboot` Jetsona; restart laptopa | ALPR i ThingsBoard se sami pokrenu, aktivne sesije ostaju (asset `Garage`) |
 | TC-I14 nema Wi-Fi-ja | ugasi router na 1 min | tipka na rampi radi; nakon povratka stanja su točna |
 | TC-S04 senzor ne radi | odspoji ECHO jednog senzora | mjesto `UNKNOWN`, ne broji se kao slobodno, alarm |
 | TC-I04 puna garaža | autić na svako mjesto, sedmi na ulaz | `DENIED GARAGE_FULL` |

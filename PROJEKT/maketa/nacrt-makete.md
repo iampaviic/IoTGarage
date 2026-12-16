@@ -58,15 +58,15 @@ vidi u 3D sklopu, na pogledu iz ulazne kamere u kojem ruka rampe prolazi iznad p
 
 Potrebne su dvije USB kamere (svaka ~15–25 €), svaka na svom mostu (`3d/most_kamere.scad`), jer kamera osim
 čitanja pločice javlja i da je vozilo pred rampom. Dok imamo samo jednu, most kamere se premješta između dva
-položaja (na bazu zalijepi po dva graničnika za noge mosta, da položaj uvijek bude isti). U `edge.yaml` obje rampe
-tada koriste istu kameru, a rampa na kojoj kamera nije dobiva `presence: false`; na njoj se vozilo pušta tipkom ili s
-dashboarda.
+položaja (na bazu zalijepi po dva graničnika za noge mosta, da položaj uvijek bude isti). U konfiguraciji ALPR-a
+obje rampe tada koriste istu kameru, a rampa na kojoj kamera nije ne javlja dolazak; na njoj se vozilo pušta tipkom
+ili s dashboarda.
 
 Kamera ne smije vidjeti pločice parkiranih autića ni susjedne trake, jer bi ih prijavila kao vozilo pred rampom.
-Ako ih vidi, suzi joj područje (`roi` u `edge.yaml`).
+Ako ih vidi, suzi joj područje interesa (ROI u konfiguraciji ALPR-a).
 
 > ⚠️ Prvi tjedan: provjeriti minimalnu udaljenost fokusa kamere, jer su jeftine kamere s fiksnim fokusom mutne ispod
-> ~30 cm. Snimi pločicu na 20, 25 i 30 cm (`SOFTWARE/alpr/tools/capture_dataset.py`) i odaberi. Ako je mutno,
+> ~30 cm. Snimi pločicu na 20, 25 i 30 cm (`SAVE_CROPS=1` u `SOFTWARE/alpr`) i odaberi. Ako je mutno,
 > povećaj udaljenost (`--cam-behind`) ili uzmi kameru s autofokusom (npr. Logitech C920).
 
 Osvjetljenje: LED traka s difuzorom (papir za pečenje) iznad zone kamere, bez izravnog svjetla u objektiv. Pločice

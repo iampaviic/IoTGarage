@@ -1,5 +1,9 @@
 # Baza parkirnih sesija, testiranje i dokumentacija
 
+> **Varijanta A – ne koristi se u demonstraciji.** Odabrana je varijanta B
+> ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): parkirne sesije i naplata su na assetu `Garage` u ThingsBoardu ([model podataka](../../PROJEKT/sustav/model-podataka.md)). Pravilo naplate (`pricing.py`) i njegovi testovi su referenca za TBEL skriptu u rule chainu.
+> Ovaj kod ostaje kao referenca, za testove i simulaciju te kao rezerva za demonstraciju.
+
 Zadužen: Lovro Gale, za bazu, testove i GitHub (repozitorij, CI, ploča zadataka). Pomaže Tomi sa senzorima i
 Patriku s ožičenjem makete.
 

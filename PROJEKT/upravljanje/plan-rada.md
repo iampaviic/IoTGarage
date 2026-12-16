@@ -63,6 +63,23 @@ senzora, sigurnosni testovi rampi te mjerenja detekcije i OCR-a, sve do KT5 (23.
 
 ⬜ Koraci H0–H11 iz [plan-integracije.md](plan-integracije.md) s hardverom, po redu; svaki prolaz zapisuje Lovro.
 
+### Prelazak na varijantu B (D-014, od 16.12.2026. do KT6)
+
+Odluke, sesije i naplata prelaze u ThingsBoard ([D-014](odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)).
+Podjela je **[PRIJEDLOG]**; potvrditi na sljedećem sastanku. Rule chain se radi odmah s emuliranim uređajima
+(`mosquitto_pub` s tokenima), a firmware i ALPR paralelno (rizik R-21).
+
+| tko | zadatak |
+|---|---|
+| Patrik | ⬜ potvrditi [ugovor 2.0](../sustav/komunikacijski-ugovor.md) s timom · ⬜ fiksne adrese laptopa i Jetsona u mreži makete · ⬜ ažurirati demo scenarij |
+| Anja | ⬜ `provision.py`: gateway uređaji i atributi asseta `Garage` · ⬜ rule chain (ulaz, izlaz, `HOLD_OPEN`, zatvaranje, ručno odobravanje, alarmi) · ⬜ izvoz rule chaina u repo · ⬜ dashboardi na asset `Garage` |
+| Luka | ⬜ pravila odluke u rule chainu s Anjom · ⬜ firmware rampi: Gateway API, RPC `open`/`close` |
+| Toma | ⬜ firmware senzora: Gateway API, telemetrija mjesta i broj slobodnih mjesta |
+| Lovro | ⬜ sesije i naplata u rule chainu (TBEL, isti rezultati kao `pricing.py`) · ⬜ skripta koja pušta testne slučajeve kroz ThingsBoard (R-20) |
+| Sven | ⬜ YOLO tracker: `ARRIVED`/`PRESENT`/`LEFT` po kameri, ROI · ⬜ ALPR u Dockeru na Jetsonu s obje kamere |
+| Lukas | ⬜ ALPR kao gateway `alpr-service`: RPC `readPlate`, glasanje preko 3 isječka, pouzdanost = najmanji znak · ⬜ mjerenje praga na ≥ 300 isječaka |
+| Leo | ⬜ mobilna aplikacija čita asset `Garage` umjesto `Garage-Edge` |
+
 ## Blagdanska stanka (T10–T11, 21.12.2026. – 3.1.2027.)
 
 Rezerva za zaostatke iz faza 2 i 3; nema planiranih zadataka.
@@ -70,7 +87,7 @@ Rezerva za zaostatke iz faza 2 i 3; nema planiranih zadataka.
 ## Faza 4 – stabilizacija i testiranje (T12–T13, 4.1. – 17.1.2027.)
 
 ⬜ Svi scenariji iz testnog plana (prazna/puna garaža, nepoznata/nečitljiva pločica, prekid Wi-Fi, prekid
-ThingsBoarda, restart ESP32 i edge računala, vozilo predugo ispod rampe, ulazak bez izlaska, izlazak bez sesije)
+ThingsBoarda (rampe samo tipkom), restart ESP32, Jetsona i laptopa, vozilo predugo ispod rampe, ulazak bez izlaska, izlazak bez sesije)
 · ⬜ rezervni video · ⬜ zamrzavanje značajki (samo popravci).
 
 ## Faza 5 – dokumentacija, prezentacija i predaja (T14–T15, 18.1. – 29.1.2027.)

@@ -13,6 +13,9 @@ u [planu projekta](../../PROJEKT/plan-projekta)).
 - Za aplikaciju napravi korisnika **samo za čitanje** (customer user), ne koristi tenant račun.
 - Prijava: `POST /api/auth/login` → JWT token; telemetrija: `GET /api/plugins/telemetry/{entityType}/{entityId}/values/timeseries?keys=...`
   ([REST API](https://thingsboard.io/docs/reference/rest-api/)).
+- Odlukom [D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b) analitika (ulasci,
+  izlasci, trajanje, cijena, slobodna mjesta) nalazi se na assetu `Garage` (`entityType` = `ASSET`), a ne na uređaju
+  `Garage-Edge`. Simulacija iznad je kod varijante A i šalje podatke na `Garage-Edge`.
 - Koji uređaji i telemetrijski ključevi postoje: [entiteti-i-alarmi.md](../../PROJEKT/sustav/entiteti-i-alarmi.md);
   što prikazuje analitički dashboard: [thingsboard/dashboards](../thingsboard/dashboards).
 

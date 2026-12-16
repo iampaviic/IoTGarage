@@ -4,13 +4,14 @@
 _(prepisati zadatak kolegija)_
 
 ## 1.2 Cilj i opseg
-Vozilo dolazi do ulaza, kamera ga uočava i očitava registraciju, sustav **lokalno** (na edge računalu) odlučuje smije li
-vozilo ući, rampa se otvara, slobodno mjesto mijenja stanje nakon parkiranja, a sva se stanja i događaji
+Vozilo dolazi do ulaza, kamera ga uočava i edge računalo očitava registraciju, **ThingsBoard** (rule chain) odlučuje
+smije li vozilo ući, rampa se otvara, slobodno mjesto mijenja stanje nakon parkiranja, a sva se stanja i događaji
 prikazuju u ThingsBoardu. Pri izlasku se registracija ponovno očitava, izračunava trajanje i bilježi završetak
 parkirne sesije.
 
 Maketa: 6 parkirnih mjesta (mjerilo 1:24) s LED trakom (ledica po mjestu), ulazna i izlazna rampa, dvije USB
-kamere, 2× ESP32, Jetson Orin Nano kao edge računalo, ThingsBoard CE. Mobilna aplikacija prikazuje analitiku garaže i podatke čita iz ThingsBoarda.
+kamere, 2× ESP32, Jetson Orin Nano kao edge računalo za ALPR, ThingsBoard CE na laptopu u lokalnoj mreži (odluke,
+sesije, naplata, dashboardi). Mobilna aplikacija prikazuje analitiku garaže i podatke čita iz ThingsBoarda.
 
 Izvan opsega: stvarna naplata, rad s pravim vozilima.
 
@@ -18,10 +19,10 @@ Izvan opsega: stvarna naplata, rad s pravim vozilima.
 | tko | uloga |
 |---|---|
 | Patrik | voditelj projekta, arhitektura, integracija, maketa |
-| Lovro Gale | baza, testiranje, dokumentacija, napajanje i ožičenje |
+| Lovro Gale | parkirne sesije i naplata, testiranje, dokumentacija, napajanje i ožičenje |
 | Toma Burgund | senzori parkirnih mjesta, firmware |
-| Luka Oslić | rampe, aktuatori, lokalna kontrola pristupa |
+| Luka Oslić | rampe, aktuatori, pravila odluke |
 | Sven Matić | ALPR: detekcija pločice |
-| Lukas Davorija | OCR, edge servis, odluke |
-| Anja | ThingsBoard, dashboardi, alarmi |
+| Lukas Davorija | OCR, ALPR servis |
+| Anja | ThingsBoard: rule chain, dashboardi, alarmi |
 | Leo Hreljanović | mobilna aplikacija, analitički dashboard |

@@ -1,5 +1,9 @@
 # OCR, obrada registracije i edge servis
 
+> **Varijanta A – ne koristi se u demonstraciji.** Odabrana je varijanta B
+> ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): odluke donosi rule chain u ThingsBoardu, a OCR radi novi ALPR (fast-plate-ocr) u `SOFTWARE/alpr`. Pravila iz `decisions.py` i njihovi testovi su popis slučajeva koje rule chain mora proći.
+> Ovaj kod ostaje kao referenca, za testove i simulaciju te kao rezerva za demonstraciju.
+
 Zaduženi: Lukas Davorija (OCR, ALPR servis, edge računalo) i Luka Oslić (pravila odluke i access control,
 `edge_service/decisions.py` i `edge_service/access_control.py`). Zamjena za ALPR: Sven Matić.
 

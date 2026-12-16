@@ -6,9 +6,9 @@
 - **Trajanje:** 19.10.2026. – 29.1.2027. (rok za predaju)
 - **Datum prezentacije:** _upisati_
 
-Pametna garaža na maketi: kamera čita registraciju, edge računalo lokalno odlučuje o ulasku, rampa se
-otvara, senzori prate zauzetost mjesta, parkirna sesija se naplaćuje pri izlasku, a sve se prikazuje u
-ThingsBoardu i mobilnoj aplikaciji.
+Pametna garaža na maketi: kamera na edge računalu čita registraciju, ThingsBoard odlučuje o ulasku i otvara
+rampu, senzori prate zauzetost mjesta, parkirna sesija se naplaćuje pri izlasku, a sve se prikazuje u
+ThingsBoardu i mobilnoj aplikaciji ([odluka D-014](PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)).
 
 ## Sadržaj repozitorija
 
@@ -17,7 +17,7 @@ Struktura slijedi [upute nastavnika](OSTALO/upute-nastavnika-gitlab.md); svaka m
 | mapa | sadržaj |
 |---|---|
 | [PROJEKT](PROJEKT) | [prijedlog i plan projekta](PROJEKT/plan-projekta) (DOCX + PDF), [završna dokumentacija](PROJEKT/dokumentacija), [arhitektura i MQTT ugovor](PROJEKT/sustav), [plan rada, rizici, odluke](PROJEKT/upravljanje), [nacrt makete](PROJEKT/maketa), [testiranje](PROJEKT/testiranje) |
-| [SOFTWARE](SOFTWARE) | sav kod – firmware, edge servis, baza, ThingsBoard, simulacija, 3D dijelovi; [instalacija](SOFTWARE/INSTALL.md) |
+| [SOFTWARE](SOFTWARE) | sav kod – firmware, ALPR, ThingsBoard, 3D dijelovi; kod varijante A (edge servis, baza, simulacija) kao referenca; [instalacija](SOFTWARE/INSTALL.md) |
 | [PREZENTACIJA](PREZENTACIJA) | [demo scenarij](PREZENTACIJA/demo-scenarij.md), završna prezentacija |
 | [OSTALO](OSTALO) | [literatura i poveznice](OSTALO/literatura.md), upute nastavnika |
 
@@ -33,11 +33,11 @@ treba napraviti.
 | voditelj, arhitektura, integracija | Patrik | [PROJEKT/upravljanje](PROJEKT/upravljanje) |
 | maketa, napajanje, ožičenje | Patrik, Lovro Gale | [SOFTWARE/maketa](SOFTWARE/maketa) |
 | senzori mjesta, firmware | Toma Burgund (+ Lovro Gale) | [SOFTWARE/senzori](SOFTWARE/senzori) |
-| rampe, aktuatori, lokalna kontrola pristupa | Luka Oslić | [SOFTWARE/rampe](SOFTWARE/rampe) |
+| rampe, aktuatori, pravila odluke (rule chain) | Luka Oslić | [SOFTWARE/rampe](SOFTWARE/rampe) |
 | ALPR – detekcija pločice | Sven Matić | [SOFTWARE/alpr](SOFTWARE/alpr) |
-| OCR, edge servis | Lukas Davorija (+ Luka Oslić za access control) | [SOFTWARE/edge](SOFTWARE/edge) |
-| ThingsBoard | Anja, Leo Hreljanović (analitika) | [SOFTWARE/thingsboard](SOFTWARE/thingsboard) |
-| baza, testovi, GitHub | Lovro Gale | [SOFTWARE/baza](SOFTWARE/baza) |
+| OCR, ALPR servis prema ThingsBoardu | Lukas Davorija | [SOFTWARE/alpr](SOFTWARE/alpr) |
+| ThingsBoard: rule chain, dashboardi, alarmi | Anja, Leo Hreljanović (analitika) | [SOFTWARE/thingsboard](SOFTWARE/thingsboard) |
+| sesije i naplata, testovi, GitHub | Lovro Gale | [SOFTWARE/baza](SOFTWARE/baza) |
 
 <!-- gitlab:izostavi -->
 Za voditelja: [vodič za voditelja](PROJEKT/upravljanje/vodic-za-voditelja.md) sa stanjem projekta, pojmovima i
@@ -55,17 +55,16 @@ Rezultati svih testova (automatskih, u simulaciji i na maketi) vode se u
 
 ```mermaid
 flowchart LR
-  S[ESP32 senzora<br/>6x HC-SR04, LED traka] -- MQTT --> M[(Mosquitto)]
-  R[ESP32 rampi<br/>2x servo, tipke] <-- MQTT --> M
-  C[2x USB kamera] --> A[ALPR + OCR<br/>+ dolazak vozila]
-  A <--> M
-  AC[Access control<br/>+ SQLite sesije] <--> M
-  M <--> B[Bridge + buffer] -- gateway API --> TB[ThingsBoard]
+  S[ESP32 senzora<br/>6x HC-SR04, LED traka] -- telemetrija --> TB
+  R[ESP32 rampi<br/>2x servo, tipke] <-- telemetrija, RPC --> TB
+  C[2x USB kamera] --> A[ALPR: YOLO + OCR<br/>+ dolazak vozila]
+  A <-- telemetrija, RPC readPlate --> TB
+  TB --> APP[Mobilna aplikacija]
   subgraph Edge računalo: Jetson Orin Nano
-    M
     A
-    AC
-    B
+  end
+  subgraph Laptop
+    TB[ThingsBoard CE<br/>rule chain: odluke,<br/>sesije, naplata]
   end
 ```
 
@@ -85,7 +84,10 @@ pytest
 Upute za pojedine dijelove sustava su u `README.md` datotekama mapa u [SOFTWARE](SOFTWARE).
 -->
 <!-- gitlab:od-tjedna=8 -->
-## Brzi start – cijeli sustav bez hardvera (5 minuta)
+## Brzi start – simulacija varijante A bez hardvera (5 minuta)
+
+Simulacija pokreće kod varijante A (odluke na edge računalu, bez ThingsBoarda), koji ostaje kao referenca i rezerva
+za demonstraciju; odabrana varijanta B radi u ThingsBoardu ([arhitektura](PROJEKT/sustav/arhitektura.md)).
 
 Treba: Python ≥ 3.8, [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) i
 [Mosquitto](https://mosquitto.org/download/) (Linux: `sudo apt install tesseract-ocr mosquitto`).
@@ -101,14 +103,14 @@ pytest                                        # svi testovi
 
 <!-- /gitlab -->
 <!-- gitlab:od-tjedna=9 -->
-ThingsBoard, firmware, edge računalo i varijable konfiguracije: [SOFTWARE/INSTALL.md](SOFTWARE/INSTALL.md).
+ThingsBoard, firmware, ALPR na Jetsonu i varijable konfiguracije: [SOFTWARE/INSTALL.md](SOFTWARE/INSTALL.md).
 <!-- /gitlab -->
 
 ## Struktura i pravila
 
 - Python paketi se instaliraju iz svojih mapa (`SOFTWARE/requirements-dev.txt`), firmware je PlatformIO.
-- Sva vremena: **UTC ISO 8601**. Sve registracije: **izmišljene**.
-- MQTT poruke mijenja samo voditelj (sheme u `SOFTWARE/ugovor`), a testovi provjeravaju sve primjere.
+- Sva vremena: **UTC**. Sve registracije: **izmišljene**.
+- [Komunikacijski ugovor](PROJEKT/sustav/komunikacijski-ugovor.md) (ključevi telemetrije i RPC metode u ThingsBoardu) mijenja samo voditelj.
 - Tuđa mapa mijenja se samo uz dogovor s njezinim vlasnikom.
 <!-- gitlab:izostavi -->
 - Svatko radi u svojoj grani i otvara Pull Request, koji pregledava barem jedna osoba. CI (`.github/workflows/ci.yml`) mora biti zelen:
@@ -118,4 +120,4 @@ ThingsBoard, firmware, edge računalo i varijable konfiguracije: [SOFTWARE/INSTA
 <!-- gitlab:do-tjedna=15
 - Prije svakog commita: `pytest` u mapi `SOFTWARE` mora proći.
 -->
-- Ne komitati: `secrets.h`, `edge.yaml`, baze `*.db`, stvarne fotografije.
+- Ne komitati: `secrets.h`, tokene uređaja, `edge.yaml`, baze `*.db`, stvarne fotografije.

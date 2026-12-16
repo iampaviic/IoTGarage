@@ -28,10 +28,13 @@ Svaki provedeni test = jedan redak (ne brisati stare – povijest pokazuje napre
 | 2026-10-22 | sve automatske | SIM (Python 3.13) | ✅ prolaz | nakon reorganizacije repozitorija po uputama nastavnika: `pytest` iz mape `SOFTWARE` **145 passed** (uklj. e2e); svih 7 3D dijelova se renderira | Claude |
 | 2026-12-16 | sve automatske | SIM (Python 3.11, PlatformIO) | ✅ prolaz | nakon promjena (rampa bez IR-a i LED-ica, dolazak vozila javlja kamera, LED traka, Jetson Orin Nano, ugovor 1.1): `pytest` **160 passed** (uklj. e2e); TC-R00 7/7 (C++) + 7/7 (Python); TC-S03 8/8; oba firmwarea se prevode (rampe: flash 62,1 %, senzori: flash 60,4 %); 6 3D dijelova i sklop se renderiraju | Claude |
 | 2026-12-16 | TC-A04 | SIM (sintetske slike) | ✅ | dolazak nakon 3 slike, odlazak nakon 6; prazna traka nikad `true`; kratki ispad kamere ne mijenja stanje; e2e: rampa se zatvara (`VEHICLE_PASSED`) tek kad kamera izgubi vozilo; **ponoviti na maketi** | Claude |
+| 2026-12-16 | TC-O01 / TC-O02 | SIM (x86, `ocr.py` iz nove mape `alpr`) | ✅ | fast-plate-ocr na 107 označenih isječaka: 98 točno (91,6 %); prag 0,95 na najmanjoj vjerojatnosti znaka: 87/98 točnih prihvaćeno, **0/9 krivih prihvaćeno** (prosjek ≥ 0,85 bi prihvatio 8/9 krivih) | Claude |
+| 2026-12-16 | napomena | – | – | odluke prelaze u ThingsBoard (D-014); gornji rezultati TC-O03, TC-B, TC-I i TC-T07 vrijede za kod varijante A i treba ih ponoviti za rule chain | Claude |
 | | TC-S01, S02, S04–S07 | HW | ⬜ | | Toma |
 | | TC-R01 – R13 | HW | ⬜ | | Luka |
 | | TC-A01, A02 (stvarni skup), TC-A04 na maketi | HW | ⬜ | | Sven, Lukas |
 | | TC-O01, O02 (stvarni skup) | HW | ⬜ | | Lukas |
+| | TC-O03, TC-B01 – B05, TC-I01 – I17 (rule chain, skripta) | SIM + ThingsBoard | ⬜ | | Anja, Luka, Lovro |
 | | TC-I01 – I16 na maketi | HW | ⬜ | | Lovro + svi |
 | | TC-T01, T05 | HW | ⬜ | | Anja |
 | | TC-P01 | – | ⬜ | | Lovro |
