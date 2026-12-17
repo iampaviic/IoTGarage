@@ -62,8 +62,11 @@ ThingsBoard CE već ima uključeno pravilo *New alarm*, koje šalje obavijest u 
   mjesta, `ALREADY_INSIDE`, allow-lista) → sesija → RPC `open`; `present` → `open` (`HOLD_OPEN`); `left` → `close`;
   izlaz s trajanjem i cijenom;
   presretanje `approve`/`deny`; alarmi `ackTimeout`, `alprFailing`, `manualRequired`, `full`
+- ✅ filter za otvaranje rampe na laboratorijskom ThingsBoardu: neprazan `plate`, format, prag `conf`
+  ([rule-chains/README.md](rule-chains/README.md#filter-za-otvaranje-rampe))
 - ⬜ sve izmjene `activeSessions` kroz asset `Garage` i red sa slijednom obradom (rizik R-22)
-- ⬜ izvesti rule chain kao JSON u `rule-chains/` nakon svake promjene i dodati ga u `provision.py`
+- ⬜ izvesti rule chain kao JSON u `rule-chains/` nakon svake promjene (prvi izvoz 17. 12. 2026) i dodati ga u
+  `provision.py`
 - ⬜ skripta koja kroz MQTT s tokenima pušta slučajeve iz testova `edge/tests/test_decisions.py` i
   `baza/tests/test_sessions.py` i provjerava odluke i cijene (rizik R-20)
 - ⬜ dashboarde prebaciti s uređaja `Garage-Edge` na asset `Garage`; gumbi šalju RPC `approve`/`deny`/`open`/`close` rampama
