@@ -11,7 +11,12 @@ main.py uses exactly two functions from this file:
                 the full-res camera frame with ~10% padding around the plate.
                 It's the best crop of one car, chosen by the tracker.
         return: (text, confidence) with text e.g. "ZG1234AB" and confidence 0..1,
-                or None if the plate can't be read.
+                or None if the plate can't be read (fewer than 4 characters).
+                confidence is the LOWEST character probability, not the average: one
+                doubtful character makes the whole read doubtful (contract 2.1).
+                There is no threshold here; ThingsBoard's rule chain applies it.
+                text may contain Croatian letters for display (ČK...); gate.py sends
+                plates to ThingsBoard as ASCII.
         Runs in its own thread, so it may take a while, but must not hang forever.
         Exceptions are caught and logged by main.py.
 
@@ -26,11 +31,9 @@ import sys
 from pathlib import Path
 
 import cv2
-import numpy as np
 from fast_plate_ocr import LicensePlateRecognizer
 
 _model = None
-MIN_CONFIDENCE = 0.50  # minimum average character confidence to accept a read
 
 # Valid Croatian city codes
 HR_CITY_CODES = {
@@ -163,11 +166,10 @@ def read_plate(crop):
     if len(text) < 4:  # too short to be a valid license plate
         return None
 
-    avg_confidence = float(np.mean(valid_confs)) if valid_confs else 0.0
-    if avg_confidence < MIN_CONFIDENCE: # from interval [0.0, 1.0]
-        return None
-
-    return text, avg_confidence
+    # the weakest character decides: an average hides one misread character
+    # (e.g. VK1308J instead of VK308J: average 0.987, lowest character 0.927)
+    min_confidence = float(min(valid_confs)) if valid_confs else 0.0
+    return text, min_confidence
 
 # --- test mode -------------------------------------------------------------
 _UNLABELLED_PREFIXES = {"entry", "exit", "raw"}   # filenames saved without PLATE_LABEL
@@ -176,6 +178,14 @@ _UNLABELLED_PREFIXES = {"entry", "exit", "raw"}   # filenames saved without PLAT
 def normalize(text):
     """Plate text in the form used for labels: uppercase, no spaces or hyphens."""
     return text.strip().upper().replace(" ", "").replace("-", "")
+
+
+_TO_ASCII = str.maketrans("ČĆŠŽĐ", "CCSZD")
+
+
+def same_plate(text, label):
+    """Read text matches the label; Croatian letters count as their ASCII form (ČK = CK)."""
+    return normalize(text).translate(_TO_ASCII) == normalize(label).translate(_TO_ASCII)
 
 
 def label_from_filename(path):
@@ -204,7 +214,7 @@ if __name__ == "__main__":
             print(f"{mark} {p.name}: unreadable")
         elif label is None:
             print(f"  {p.name}: {text} ({result[1]:.2f})")
-        elif text == label:
+        elif same_plate(text, label):
             correct += 1
             print(f"✓ {p.name}: {text} ({result[1]:.2f})")
         else:

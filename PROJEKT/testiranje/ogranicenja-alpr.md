@@ -41,8 +41,8 @@ Vozilo pred rampom javlja ALPR samim očitanjem (vidi
 [komunikacijski ugovor](../sustav/komunikacijski-ugovor.md#poruke-alpr-a)): trag postaje pravi nakon `MIN_HITS` = 3
 detekcije u regiji rampe, ALPR čeka najbolji isječak (najviše 1,5 s od pojave) i šalje očitanje. Dok je vozilo
 vidljivo šalje `present` svake 4 s, a `left` kad pločica ~2,3 s nije viđena (`MAX_AGE` 1,3 s i `LEAVE_GRACE` 1 s).
-**Izmjeriti na stvarnim slikama makete.** Očitanje i `left` su u kodu (`gate.py`); ⬜ `present` i regije još nisu
-isprobani na maketi.
+**Izmjeriti na stvarnim slikama makete.** Očitanje, nečitljivo vozilo, `present`, `left` i regije su u kodu
+(`main.py`, `gate.py`); ⬜ još nisu isprobani na maketi.
 
 | situacija | što se događa | mjera |
 |---|---|---|

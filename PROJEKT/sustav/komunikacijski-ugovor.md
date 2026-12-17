@@ -144,18 +144,18 @@ Rule chain reagira na telemetriju `ALPR-Entrance` (smjer ulaz) i `ALPR-Exit` (sm
 
 ## Stanje u kodu ALPR-a
 
-Kod je u `SOFTWARE/alpr`: praćenje u `main.py`, OCR u `ocr.py`, slanje u `gate.py` (zasad na GitLab grani
-`mqtt-decision-publisher`).
+Kod je u `SOFTWARE/alpr`: praćenje u `main.py`, OCR u `ocr.py`, slanje u `gate.py`. Testovi bez kamere su u
+`SOFTWARE/alpr/tests`; na Jetsonu i laboratorijskom ThingsBoardu verzija 2.1 još nije isprobana.
 
 | zahtjev | stanje |
 |---|---|
 | ALPR sam šalje očitanje i odlazak (`plate`, `conf`, `left`), QoS 1, token iz `tb.env`, TLS, ništa ne sprema dok nije spojen, 10 s bez ponavljanja | ✅ `gate.py` |
-| gateway API: `v1/gateway/connect` i `v1/gateway/telemetry`, regija ulaza kao `ALPR-Entrance`, izlaza kao `ALPR-Exit` | ⬜ `gate.py` šalje na `v1/devices/me/telemetry`, bez oznake rampe |
-| `conf` = najmanja vjerojatnost znaka, bez praga u ALPR-u | ⬜ `ocr.py` vraća prosjek i odbacuje prosjek ispod 0,50 |
-| `plate` samo ASCII | ⬜ `ocr.py` vraća `ČK`, `ĐA`, `KŽ` …, `gate.py` ih zadržava |
-| nečitljivo vozilo (`plate: ""`) i njegov `left` | ⬜ ništa se ne šalje |
-| `present` svake 4 s | ⬜ |
-| telemetrija `alpr-service` svakih 30 s (`uptimeS`, `version`, `cameraOk`) | ⬜ |
+| gateway API: `v1/gateway/connect` i `v1/gateway/telemetry`, regija ulaza kao `ALPR-Entrance`, izlaza kao `ALPR-Exit` | ✅ `gate.py`; uređaj tokena na ThingsBoardu mora imati *Is gateway*, a dok nema, `TB_GATEWAY=0` šalje kao dosad na `v1/devices/me/telemetry` |
+| `conf` = najmanja vjerojatnost znaka, bez praga u ALPR-u | ✅ `ocr.py` |
+| `plate` samo ASCII | ✅ `gate.py` (`ocr.py` dijakritike vraća samo za log) |
+| nečitljivo vozilo (`plate: ""`) i njegov `left` | ✅ `main.py`, `gate.py`; i kad OCR javi grešku |
+| `present` svake 4 s | ✅ `main.py` (tracker) |
+| telemetrija `alpr-service` svakih 30 s (`uptimeS`, `version`, `cameraOk`) | ✅ `main.py`, `gate.py`; `cameraOk` je `false` ako kamera 5 s ne da sliku |
 | jedna kamera, regije ulaza i izlaza | ⬜ napisano, nije isprobano na Jetsonu |
 
 ## Alati
@@ -170,7 +170,8 @@ mosquitto_pub -h <host> -p 1884 -q 1 -u <TOKEN> -t v1/gateway/telemetry \
   -m '{"ALPR-Entrance": [{"plate": "ZG1234AB", "conf": 0.97}]}'
 ```
 Na laboratorijskom ThingsBoardu: `-p 8883 --capath /etc/ssl/certs` (TLS). Na Jetsonu bez kamere, iz
-`SOFTWARE/alpr`: `python3 gate.py entry ZG1234AB 0.97` (očitanje) i `python3 gate.py entry ZG1234AB left`.
+`SOFTWARE/alpr`: `python3 gate.py entry ZG1234AB 0.97` (očitanje), `python3 gate.py entry "" 0` (nečitljivo),
+`python3 gate.py entry ZG1234AB present` i `python3 gate.py entry ZG1234AB left`.
 
 RPC prema uređaju bez dashboarda: REST API `POST /api/rpc/twoway/{deviceId}` s
 `{"method": "open", "params": {"reason": "MANUAL"}}`.

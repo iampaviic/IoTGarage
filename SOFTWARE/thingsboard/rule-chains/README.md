@@ -8,7 +8,7 @@ promijenjeni rule chain (*Rule chains* → ⋮ → *Export rule chain*) i zamije
 | [root_rule_chain.json](root_rule_chain.json) | Root Rule Chain | sprema telemetriju i atribute; telemetriju šalje u ostala tri rule chaina |
 | [parking_-_vrijeme_trajanja.json](parking_-_vrijeme_trajanja.json) | Parking - vrijeme trajanja | uređajima `ParkingSpot*` sprema atribute `lastState` i `occupiedSince` |
 | [jetson_lpr_open_ramp.json](jetson_lpr_open_ramp.json) | Jetson LPR Open Ramp | pouzdano očitanje registracije → RPC `otvori` uređaju `ESP32-C6 DevKit-1-rampe` |
-| [jetson_close_ramp.json](jetson_close_ramp.json) | Jetson Close Ramp | `left` s Jetsona → RPC `zatvori` |
+| [jetson_close_ramp.json](jetson_close_ramp.json) | Jetson Close Ramp | `left` s Jetsona ili rampe ALPR-a → RPC `zatvori` |
 
 ## Filter za otvaranje rampe
 
@@ -30,5 +30,12 @@ Promjena na ThingsBoardu: otvori rule chain *Jetson LPR Open Ramp*, dvoklik na p
 iz `jetson_lpr_open_ramp.json` (ključ `jsScript` prvog čvora), *Apply*, pa spremi rule chain. Uvoz cijele
 datoteke napravio bi novi rule chain, pa bi u rootu trebalo preusmjeriti čvor *Ramp Control* na njega.
 
+## Filter za zatvaranje rampe
+
+Prvi čvor rule chaina *Jetson Close Ramp* propušta poruku s nepraznim `left` od `Jetson-Nano`, `ALPR-Entrance` ili
+`ALPR-Exit`. Prije je prihvaćao samo `Jetson-Nano`; kad ALPR šalje kao gateway (ugovor 2.1), originator poruke je
+uređaj rampe, pa bez ove izmjene rampa ne bi zatvarala. Prazan `left` (nečitljivo vozilo) ne zatvara, kao ni dosad.
+Na ThingsBoardu se mijenja isto kao filter za otvaranje: skripta prvog čvora iz `jetson_close_ramp.json`.
+
 Test: `pytest thingsboard/tests/test_rule_chains.py` (iz mape `SOFTWARE`, treba Node.js) pokreće skriptu filtera
-na 20 slučajeva.
+na 20 slučajeva za otvaranje i 7 za zatvaranje.

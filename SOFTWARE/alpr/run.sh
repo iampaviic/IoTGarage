@@ -3,7 +3,7 @@
 # Usage: sudo ./run.sh                          -> runs main.py
 #        sudo ./run.sh bash                     -> opens a shell in the container instead
 #        sudo SAVE_CROPS=1 PLATE_CONF=0.5 ./run.sh   -> with options (see main.py docstring)
-#        sudo TB_ENABLED=0 ./run.sh             -> ramp decisions only logged, no ThingsBoard
+#        sudo TB_ENABLED=0 ./run.sh             -> messages only logged, no ThingsBoard
 #
 # ThingsBoard settings (TB_HOST, TB_TOKEN, ...) go in tb.env next to this script,
 # one VAR=value per line. tb.env is gitignored: the token must not end up in the repo.
@@ -29,11 +29,11 @@ ALPR_CAM=/dev/v4l/by-id/usb-046d_Brio_105_2531ZB210048-video-index0   # sees bot
 # Options passed through to the container (only if set; otherwise the defaults apply).
 #   main.py: SAVE_CROPS SAVE_ALL_CROPS PLATE_CONF PLATE_MODEL PORT PLATE_LABEL
 #   gate.py: TB_ENABLED TB_HOST TB_PORT TB_TOKEN TB_TLS TB_CA_CERT TB_CLIENT_CERT TB_CLIENT_KEY
-#            COOLDOWN_S
+#            TB_GATEWAY COOLDOWN_S
 # Cert files: put them in certs/ (gitignored); inside the container that's /workspace/certs.
 ENV_VARS=(SAVE_CROPS SAVE_ALL_CROPS PLATE_CONF PLATE_MODEL PORT PLATE_LABEL
           TB_ENABLED TB_HOST TB_PORT TB_TOKEN TB_TLS TB_CA_CERT TB_CLIENT_CERT TB_CLIENT_KEY
-          COOLDOWN_S)
+          TB_GATEWAY COOLDOWN_S)
 ENV_ARGS=()
 for v in "${ENV_VARS[@]}"; do ENV_ARGS+=(-e "$v"); done
 

@@ -27,7 +27,7 @@ veći dio integracije treba ponovno napraviti prema [ugovoru 2.1](../sustav/komu
 | arhitektura i komunikacijski ugovor | ✅ varijanta B opisana ([arhitektura](../sustav/arhitektura.md), ugovor 2.1 prema timskom ALPR kodu, dio za ESP32 je **[PRIJEDLOG]**); varijanta A napisana u kodu |
 | ThingsBoard: rule chain (odluke, sesije, naplata, ručno odobravanje) | ⬜ treba napraviti |
 | ThingsBoard: uređaji, 2 dashboarda, 7 alarma | ✅ za varijantu A; ⬜ gateway uređaji, asset `Garage`, dashboardi na asset |
-| ALPR: YOLO + fast-plate-ocr | ✅ prva verzija s ulaznom kamerom, OCR točan na 98 od 107 isječaka, slanje očitanja ThingsBoardu (`gate.py`); ⬜ dopune prema ugovoru 2.1, jedna kamera s regijama ulaza i izlaza na Jetsonu |
+| ALPR: YOLO + fast-plate-ocr | ✅ prva verzija s ulaznom kamerom, OCR točan na 98 od 107 isječaka, slanje ThingsBoardu prema ugovoru 2.1 (`gate.py`), jedna kamera s regijama ulaza i izlaza, testovi bez kamere; ⬜ isprobati na Jetsonu i maketi |
 | firmware za oba ESP32 | ✅ preveden za varijantu A; ⬜ prebaciti na ThingsBoard (Gateway API, RPC); ⬜ isprobati na hardveru |
 | varijanta A: edge servis, baza, bridge, simulacija | ✅ napisano i testirano; ostaje kao referenca i rezerva za demonstraciju |
 | automatski testovi (Python i oba firmwarea, u CI-u) | ✅ prolaze (kod varijante A i firmware) |

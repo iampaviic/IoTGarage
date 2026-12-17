@@ -1,9 +1,10 @@
 # ALPR – detekcija tablica, praćenje i predaja OCR-u
 
 Automatsko prepoznavanje registarskih tablica na ulazu i izlazu modela garaže, na
-Jetson Orin Nano. Ova mapa sadrži **dio za detekciju** (kamera → YOLO detekcija
-tablica → praćenje → najbolji isječak po vozilu), **sučelje prema OCR dijelu** i
-**skup označenih testnih isječaka**. Sam OCR ide u `ocr.py`.
+Jetson Orin Nano. Ova mapa sadrži **detekciju** (kamera → YOLO detekcija tablica →
+praćenje → najbolji isječak po vozilu), **OCR** (`ocr.py`), **slanje ThingsBoardu**
+(`gate.py`, prema [komunikacijskom ugovoru 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md#poruke-alpr-a))
+i **skup označenih testnih isječaka**.
 
 ```
 jedna kamera (ulaz lijevo, izlaz desno)
@@ -24,7 +25,7 @@ jedna kamera (ulaz lijevo, izlaz desno)
    ocr.read_plate(crop)      u zasebnoj radnoj dretvi; OCR je u ocr.py
               │
               ▼
-   handle_result()           šalje tablicu dalje: rampa / backend (TODO)
+   gate.py                   ThingsBoard (MQTT, TLS): očitanje, present, left, zdravlje
 ```
 
 ## Datoteke
@@ -32,14 +33,17 @@ jedna kamera (ulaz lijevo, izlaz desno)
 | Datoteka | Što je |
 |---|---|
 | `main.py` | Cijeli pipeline: konfiguracija, kamere, detektor, praćenje, predaja OCR-u, MJPEG stream, glavna petlja |
-| `ocr.py` | OCR dio: `load()` i `read_plate(crop)`, plus testni način s mjerenjem točnosti. **`read_plate` je trenutno stub – ovdje ide OCR.** |
+| `ocr.py` | OCR: fast-plate-ocr s pravilima hrvatskih tablica, `load()` i `read_plate(crop)`, plus testni način s mjerenjem točnosti |
+| `gate.py` | Slanje ThingsBoardu preko MQTT-a (gateway API, TLS), vidi Slanje ThingsBoardu |
+| `tb.env.example` | Predložak za `tb.env` (adresa i token ThingsBoarda); `tb.env` i `certs/` **nisu u gitu** |
+| `tests/` | `pytest` testovi bez kamere i GPU-a (pokreću se iz mape `SOFTWARE`) |
 | `run.sh` | Pokreće Docker kontejner `alpr-dev` s kamerom/kamerama i pokreće `main.py` (ili zadanu naredbu) |
 | `Dockerfile`, `requirements.txt` | Image `alpr-dev` (temeljen na `ultralytics/ultralytics:latest-jetson-jetpack6`) |
 | `models/plate.pt` | YOLO detektor tablica – **nije u gitu**, vidi Postavljanje |
 | `models/plate.engine` | TensorRT verzija detektora (brža) – **nije u gitu**, gradi se na Jetsonu, vidi Postavljanje |
 | `compare_models.py` | Usporedba `plate.pt` i `plate.engine`: iste detekcije? koliko brže? |
 | `testdata/plates_a4.pdf` | 8 izmišljenih hrvatskih tablica, svaka u prednjoj i stražnjoj verziji (60 × 12,7 mm, za autiće u modelu) |
-| `testdata/crops/` | 106 označenih testnih isječaka tih tablica, za razvoj i evaluaciju OCR-a |
+| `testdata/crops/` | 107 označenih testnih isječaka tih tablica, za razvoj i evaluaciju OCR-a |
 | `crops/` | Neoznačeni isječci (`SAVE_CROPS=1`) – **nije u gitu** |
 
 ## Postavljanje (jednom)
@@ -148,10 +152,65 @@ Novu varijablu treba dodati i u `ENV_VARS` u `run.sh`, inače neće stići do ko
    nestane prije toga.
 5. Ako je tablica na trenutak zaklonjena i ponovno se pojavi na istom mjestu unutar
    5 s, smatra se istim vozilom i ne šalje se ponovno.
+6. Dok se poslano vozilo vidi, tracker svake 4 s (`PRESENT_EVERY`) emitira `present`.
+   Kad tablica nestane na ~2,3 s (`MAX_AGE` + `LEAVE_GRACE`), emitira `left`.
 
 Parametri praćenja (`IOU_MATCH`, `MIN_HITS`, `MAX_AGE`, `SETTLE_TIME`, `MAX_WAIT`,
 `REEMIT_WINDOW`, ...) nalaze se na vrhu `main.py`, s komentarima. Zadani su u
 sekundama, a ne u frameovima, jer FPS kamere ovisi o osvjetljenju.
+
+## Slanje ThingsBoardu (`gate.py`)
+
+Jetson se na ThingsBoard spaja kao **gateway** (u ugovoru `alpr-service`) i šalje za
+jedan podređeni uređaj po rampi: regija `entry` kao `ALPR-Entrance`, `exit` kao
+`ALPR-Exit` (`TB_DEVICES` u `gate.py`). Odluku o otvaranju donosi rule chain; ALPR
+nema prag.
+
+| poruka | primjer | kada |
+|---|---|---|
+| očitanje | `{"plate": "CK4323T", "conf": 0.97}` | jednom po vozilu, nakon OCR-a; `conf` = najmanja vjerojatnost znaka |
+| nečitljivo | `{"plate": "", "conf": 0.0}` | jednom po vozilu kojem OCR nije pročitao tablicu |
+| prisutno | `{"present": "CK4323T"}` | svake 4 s dok se vozilo vidi (`""` za nečitljivo) |
+| otišlo | `{"left": "CK4323T"}` | jednom, ~2,3 s nakon što tablica nestane (`""` za nečitljivo) |
+| zdravlje | `{"uptimeS": 3600, "version": "2.1.0", "cameraOk": true}` | svakih 30 s, vlastita telemetrija gatewaya |
+
+- Tablice idu kao ASCII (`ČK4323T` → `CK4323T`); `ocr.py` dijakritike vraća samo za log.
+- Ista tablica na istoj rampi ne šalje se ponovno 10 s (`COOLDOWN_S`), osim ako je između
+  poslan `left`. Nečitljiva vozila tracker razlikuje sam, pa se šalju svaki put.
+- Dok veza ne radi, ništa se ne sprema: staro očitanje ne smije kasnije otvoriti rampu.
+  Za vozilo čije očitanje nije poslano ne šalju se ni `present` ni `left`.
+- `cameraOk` je `false` ako neka kamera 5 s nije dala sliku (`CAMERA_TIMEOUT`).
+
+**Postavke** u `tb.env` (predložak `tb.env.example`; `run.sh` ih čita i prosljeđuje):
+
+| Varijabla | Zadano | Značenje |
+|---|---|---|
+| `TB_ENABLED` | `1` | `0` = poruke se samo zapisuju u log |
+| `TB_HOST`, `TB_PORT` | `localhost`, `1883` | adresa ThingsBoarda; laboratorijski: port `8883` (TLS se tada uključuje sam) |
+| `TB_TOKEN` | – | access token gateway uređaja |
+| `TB_GATEWAY` | `1` | `0` = iste poruke na vlastiti uređaj tokena (`v1/devices/me/telemetry`), bez oznake rampe |
+| `TB_CA_CERT`, `TB_CLIENT_CERT`, `TB_CLIENT_KEY` | – | samo za vlastiti CA ili X.509 prijavu |
+| `COOLDOWN_S` | `10` | vidi gore |
+
+**Na ThingsBoardu prije pokretanja:**
+1. Uređaju čiji je token u `tb.env` (na laboratorijskom ThingsBoardu `Jetson-Nano`)
+   uključi **Is gateway**. Bez toga ThingsBoard poruke gatewaya ignorira. `ALPR-Entrance`
+   i `ALPR-Exit` nastaju sami pri prvom spajanju.
+2. U rule chainovima za otvaranje i zatvaranje rampe filtri moraju prihvaćati
+   `ALPR-Entrance` i `ALPR-Exit` i ne smiju otvoriti za prazan `plate`
+   ([rule-chains/README.md](../thingsboard/rule-chains/README.md)).
+
+Dok to nije napravljeno, pokreni s `TB_GATEWAY=0`. Tada poruke idu kao dosad na
+`Jetson-Nano`, ali novi filter za otvaranje mora biti na ThingsBoardu: stari otvara i
+za prazan `plate`.
+
+Ručna proba bez kamere (u kontejneru: `sudo ./run.sh python3 gate.py ...`):
+```bash
+python3 gate.py entry ZG1234AB 0.97      # očitanje
+python3 gate.py entry "" 0               # nečitljivo vozilo
+python3 gate.py entry ZG1234AB present
+python3 gate.py entry ZG1234AB left
+```
 
 ## OCR sučelje (za OCR dio)
 
@@ -165,6 +224,7 @@ def read_plate(crop) -> tuple[str, float] | None
     # crop: BGR numpy slika (uint8, H x W x 3) jedne tablice, najbolji isječak jednog
     #       vozila, puna rezolucija s ~10 % margine oko tablice
     # vraća (tekst, pouzdanost 0..1), npr. ("ZG1234AB", 0.97), ili None ako se ne može pročitati
+    # pouzdanost = najmanja vjerojatnost znaka (ne prosjek); ocr.py nema prag
 ```
 
 Kako se poziva:
@@ -173,12 +233,12 @@ Kako se poziva:
   detekciju. Ako je red pun, vozilo se odbacuje i to se zapisuje u log.
 - Zasebna radna dretva poziva `ocr.read_plate(det.crop)` i rezultat predaje funkciji
   `handle_result()` u `main.py`.
-- Iznimke u `load()` / `read_plate()` hvataju se i zapisuju u log; pipeline nastavlja raditi.
+- Iznimke u `load()` / `read_plate()` hvataju se i zapisuju u log; pipeline nastavlja raditi,
+  a vozilo se ThingsBoardu javlja kao nečitljivo.
 - `read_plate` smije potrajati (ima svoju dretvu), ali ne smije zapeti zauvijek.
 
 **Kamo rezultat ide dalje:** `handle_result(det, result, ocr_time)` u `main.py`
-trenutno samo ispisuje rezultat. `TODO` ondje je mjesto gdje se
-`(det.camera, tekst, det.timestamp)` prosljeđuje rampi / backendu.
+ispisuje rezultat, a `OCRWorker` ga šalje ThingsBoardu preko `gate.py`.
 
 Osim isječka, `PlateDetection` sadrži `camera` (`"entry"`/`"exit"`), `confidence`,
 `bbox`, `timestamp`, `track_id`, `first_seen`, `num_frames` i `score`, ako ih OCR ili
@@ -192,10 +252,9 @@ rezultat s oznakom iz imena datoteke:
 python3 ocr.py testdata/crops/
 ```
 Za svaki isječak ispisuje ✓ ili ✗ (uz očekivani tekst kad je pogrešan), a na kraju
-ukupnu točnost, npr. `labelled: 98/106 correct (92 %)`. Tekst se uspoređuje
-normaliziran (velika slova, bez razmaka i crtica), pomoću funkcije `normalize()`
-koja se može koristiti i u `read_plate`. Neoznačeni isječci (`entry_...`, `exit_...`,
-`raw_...`) se samo čitaju.
+ukupnu točnost, npr. `labelled: 98/107 correct (92 %)`. Tekst se uspoređuje
+normaliziran (velika slova, bez razmaka i crtica, `ČK` = `CK`). Neoznačeni isječci
+(`entry_...`, `exit_...`, `raw_...`) se samo čitaju.
 
 Radi u kontejneru na Jetsonu (`sudo ./run.sh python3 ocr.py testdata/crops/`) i na
 bilo kojem laptopu s OpenCV-om (i onim što treba OCR-u).
@@ -236,14 +295,15 @@ pokrene sa stvarnim vozilima, takvi isječci sadrže tuđe tablice i ne smiju se
 
 ## Stanje
 
-- Gotovo: jedna kamera podijeljena na regije ulaza i izlaza (ili više kamera), YOLO
-  detekcija tablica s TensorRT engineom (cijeli pipeline ~35 FPS, izmjereno s jednom
-  kamerom 1280 × 720 bez podjele), praćenje po regiji s najboljim isječkom po vozilu, predaja
-  OCR-u (red čekanja + radna dretva), stub `ocr.py` s testnim načinom, 106 označenih
-  testnih isječaka.
-- Preostaje: implementacija OCR-a u `ocr.py`, obrada rezultata u `handle_result()`,
-  testovi u modelu garaže s autićima i podjelom kadra na ulaz i izlaz (možda podešavanje parametara
-  praćenja prema tome kako se autići kreću).
+- Gotovo: YOLO detekcija tablica s TensorRT engineom (cijeli pipeline ~35 FPS, izmjereno
+  s jednom kamerom 1280 × 720 bez podjele), praćenje s najboljim isječkom po vozilu, OCR
+  (fast-plate-ocr, 98 od 107 označenih isječaka točno), slanje ThingsBoardu prema ugovoru
+  2.1 (gateway, regija → rampa, nečitljivo vozilo, `present`, `left`, zdravlje), testovi
+  bez kamere u `tests/`.
+- Napisano, ali nije isprobano na Jetsonu: jedna kamera podijeljena na regije ulaza i
+  izlaza (1920 × 1080), slanje prema ugovoru 2.1 na laboratorijski ThingsBoard.
+- Preostaje: probe u maketi s autićima (granice regija, parametri praćenja), mjerenje
+  praga `conf` na više isječaka.
 
 ## Stari paket `plate_detector` (referenca)
 

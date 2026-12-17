@@ -4,9 +4,12 @@ One camera sees both ramps: its frame is cut into REGIONS (left part = garage
 entrance, right part = exit), and from here on "camera" means such a region
 ("entry" / "exit"). Several physical cameras also work (CAMERAS, REGIONS below).
 All regions are run through YOLO together as one batch.
-Each camera has its own tracker, which follows plates across frames and emits
-ONE event per car (the best crop) to OCRWorker.on_plate(), and a second "left"
-event when that car's plate has gone out of frame. Both go to ThingsBoard via gate.py.
+Each region has its own tracker, which follows plates across frames and emits
+ONE "plate" event per car (the best crop) to OCRWorker.on_plate(), a "present"
+event every PRESENT_EVERY s while that car is still in view, and a "left" event
+when its plate has gone out of frame. The OCR worker reports all three to
+ThingsBoard via gate.py (communication contract 2.1); main() also sends the
+gateway's own health (uptime, version, camera OK) every HEALTH_EVERY s.
 
 The OCR itself lives in ocr.py (load() + read_plate(crop)); this file only
 queues the crops, runs read_plate in a worker thread and handles the result.
@@ -24,6 +27,8 @@ Sections:
     3. Detector      7. OCR hand-off
     4. Tracker       8. Main loop
 """
+from __future__ import annotations
+
 import os
 import queue
 import signal
@@ -102,6 +107,12 @@ LEAVE_GRACE = 1.0        # after a sent car's track is lost, wait this long befo
                          # "left", in case the plate was only briefly covered (then the new
                          # track is the same car and "left" is cancelled).
                          # Total delay after the car is gone: MAX_AGE + LEAVE_GRACE.
+PRESENT_EVERY = 4.0      # "present" every this many seconds while a read car is in view
+
+# Health telemetry of the ALPR (gateway's own telemetry in ThingsBoard)
+VERSION = "2.1.0"        # reported as "version"; follows the communication contract
+HEALTH_EVERY = 30.0      # seconds between health messages
+CAMERA_TIMEOUT = 5.0     # cameraOk = every camera delivered a frame within this many seconds
 
 # OCR hand-off
 OCR_QUEUE_SIZE = 8       # max cars waiting for OCR; more than that are dropped (and logged)
@@ -144,6 +155,7 @@ class Camera:
 
         self._frame = None
         self._frame_id = 0
+        self.last_frame_time = time.monotonic()   # newest frame (or start), for cameraOk
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name=f"camera-{name}")
@@ -181,6 +193,7 @@ class Camera:
             with self._lock:
                 self._frame = frame
                 self._frame_id += 1
+            self.last_frame_time = time.monotonic()
 
             # measure real camera FPS every 5 s
             count += 1
@@ -227,7 +240,8 @@ class PlateDetection:
     frame_id: int         # frame number within that camera
     timestamp: float      # time.time() when detected
     # filled in by the tracker when the event is emitted:
-    event: str = "plate"      # "plate" = new car (best crop), "left" = that car is out of frame
+    event: str = "plate"      # "plate" = new car (best crop), "present" = that car is still
+                              # in view (every PRESENT_EVERY s), "left" = it is out of frame
     track_id: int = -1        # track number within that camera (for "left": the car's
                               # original track, the same id its "plate" event had)
     first_seen: float = 0.0   # time.time() when the plate first appeared
@@ -304,6 +318,8 @@ class PlateDetector:
 #   - when the track is lost before that (car drove through quickly).
 # A new track at the spot where a car was just emitted (e.g. after the plate
 # was briefly covered) is treated as the same car and not emitted again.
+# While a sent car is detected, a "present" event is emitted for it every
+# PRESENT_EVERY s (counted from its "plate" event).
 # When a sent car's last track is gone (lost for MAX_AGE, then LEAVE_GRACE with
 # no new track of the same car), a "left" event is emitted for that car.
 # ============================================================================
@@ -367,7 +383,9 @@ class PlateTracker:
 
     update() is called once per new frame with that frame's detections and
     returns a (usually empty) list of PlateDetection events, ready for on_plate():
-    event="plate" (best crop of a new car) or event="left" (that car is gone).
+    event="plate" (best crop of a new car), event="present" (that car is still in
+    view) or event="left" (that car is gone). track_id of "present" and "left" is
+    the car's id, the same track_id its "plate" event had.
     """
 
     def __init__(self, camera):
@@ -375,6 +393,7 @@ class PlateTracker:
         self.tracks: list[Track] = []
         self._recent = []         # (bbox, last_seen, car_id) of removed tracks that were emitted
         self._leaving = {}        # car_id -> (time its track was lost, that track)
+        self._present_at = {}     # car_id -> time of its "plate" or last "present" event
         self._next_id = 1
 
     def update(self, detections, now, frame_shape) -> list[PlateDetection]:
@@ -410,6 +429,16 @@ class PlateTracker:
         self.tracks = alive
         self._recent = [r for r in self._recent if now - r[1] < REEMIT_WINDOW]
 
+        # "present" for every sent car detected in this frame, every PRESENT_EVERY
+        in_view = {}
+        for t in self.tracks:
+            if t.emitted and not t.missed:
+                in_view.setdefault(t.car_id, t)
+        for car, t in in_view.items():
+            if now - self._present_at.setdefault(car, now) >= PRESENT_EVERY:
+                self._present_at[car] = now
+                events.append(self._present(t, now))
+
         # report cars whose last track has been gone for LEAVE_GRACE
         live_cars = {t.car_id for t in self.tracks}
         for car, (lost_at, t) in list(self._leaving.items()):
@@ -417,6 +446,7 @@ class PlateTracker:
                 del self._leaving[car]
             elif now - lost_at >= LEAVE_GRACE:
                 del self._leaving[car]
+                self._present_at.pop(car, None)
                 events.append(self._left(t, now))
         return events
 
@@ -467,11 +497,16 @@ class PlateTracker:
 
     def _emit(self, t, now, reason):
         t.emitted = True
+        self._present_at[t.car_id] = now
         print(f"[track:{self.camera}] #{t.track_id} emitted ({reason}): "
               f"conf {t.best.confidence:.2f}, {t.hits} frames, "
               f"{now - t.first_seen:.1f}s after first seen", flush=True)
         return replace(t.best, event="plate", track_id=t.track_id, first_seen=t.first_seen,
                        num_frames=t.hits, score=t.best_score)
+
+    def _present(self, t, now):
+        return replace(t.best, event="present", track_id=t.car_id, timestamp=now,
+                       first_seen=t.first_seen, num_frames=t.hits, score=t.best_score)
 
     def _left(self, t, now):
         print(f"[track:{self.camera}] car #{t.car_id} left "
@@ -608,17 +643,18 @@ def save_best_crop(det):
 #   - the main loop calls ocr_worker.on_plate(det) once per car (best crop);
 #     it only puts det into a bounded queue and returns immediately
 #   - a worker thread takes items off the queue and calls ocr.read_plate(crop)
-#   - the result goes to handle_result() and, if readable, to ThingsBoard (gate.py)
-#   - "left" events go through the same queue, so they always come after the
-#     car's "plate" event; the worker remembers which plate each car had
-#     and reports that plate as gone
+#   - the result goes to handle_result() and to ThingsBoard (gate.py): the plate
+#     with its confidence, or "" for a car OCR couldn't read
+#   - "present" and "left" events go through the same queue, so they always come
+#     after the car's "plate" event; the worker remembers which plate each car had
+#     and reports that plate as still there / gone
 # A slow or crashing OCR can therefore never slow down or stop detection.
 # ============================================================================
 def handle_result(det: PlateDetection, result, ocr_time):
     """Called in the OCR thread for every car after read_plate.
 
     result: (text, confidence) from read_plate, or None if unreadable.
-    This is the place to pass the plate on (barrier logic, backend, database...).
+    Only logs it; OCRWorker reports it to ThingsBoard (gate.py), where the rule chain decides.
     """
     tag = f"[ocr] {det.camera} track #{det.track_id}"
     if result is None:
@@ -626,24 +662,23 @@ def handle_result(det: PlateDetection, result, ocr_time):
         return
     text, conf = result
     print(f"{tag}: {text} (conf {conf:.2f}, {ocr_time * 1000:.0f} ms)", flush=True)
-    # TODO: send (det.camera, text, det.timestamp) to whatever opens the barrier / logs entries
 
 
 class OCRWorker:
     _STOP = object()                   # sentinel that tells the worker to exit
 
-    def __init__(self, maxsize=8):
+    def __init__(self, maxsize=8, regions=None):
         self._q = queue.Queue(maxsize=maxsize)
         # daemon: a hanging read_plate can't keep the program alive on shutdown
         self._thread = threading.Thread(target=self._loop, name="ocr", daemon=True)
         # ThingsBoard reporting; OCR keeps working even if this can't start
         try:
-            self.gate = Gate()
+            self.gate = Gate(list(regions) if regions else None)
         except Exception as e:
             print(f"[gate] disabled: {e!r}", flush=True)
             self.gate = None
-        # (camera, car id) -> plate text reported for that car, used for "left" events.
-        # Only touched by the worker thread.
+        # (camera, car id) -> plate text reported for that car ("" = unreadable), used
+        # for "present" and "left" events. Only touched by the worker thread.
         self._plates = {}
 
     def start(self):
@@ -651,7 +686,7 @@ class OCRWorker:
         return self
 
     def on_plate(self, det: PlateDetection):
-        """Hand one event ("plate" or "left") to the worker. Never blocks."""
+        """Hand one event ("plate", "present" or "left") to the worker. Never blocks."""
         try:
             self._q.put_nowait(det)
         except queue.Full:
@@ -682,32 +717,46 @@ class OCRWorker:
             if det.event == "left":
                 self._handle_left(det)
                 continue
+            if det.event == "present":
+                self._handle_present(det)
+                continue
             t0 = time.time()
             try:
                 result = ocr.read_plate(det.crop)
             except Exception as e:     # one bad crop must not kill the worker
-                print(f"[ocr] read_plate error on {det.camera} track #{det.track_id}: {e!r}",
-                      flush=True)
-                continue
+                print(f"[ocr] read_plate error on {det.camera} track #{det.track_id}: {e!r} "
+                      f"(reported as unreadable)", flush=True)
+                result = None
             try:
                 handle_result(det, result, time.time() - t0)
             except Exception as e:
                 print(f"[ocr] handle_result error: {e!r}", flush=True)
 
-            # report to ThingsBoard: only plates OCR could read
-            if result is not None and self.gate is not None:
+            # report to ThingsBoard: the plate, or "" if OCR couldn't read it
+            if self.gate is not None:
+                text, conf = result if result is not None else ("", 0.0)
                 try:
-                    text, conf = result
                     status = self.gate.handle(det.camera, text, conf)
-                    if status != "offline":              # remember it for the "left" event
+                    if status != "offline":              # remember it for "present" / "left"
                         self._plates[(det.camera, det.track_id)] = text
                 except Exception as e:
                     print(f"[gate] error on {det.camera} track #{det.track_id}: {e!r}", flush=True)
 
+    def _handle_present(self, det):
+        """The car of this track is still in view: report its plate again as present."""
+        text = self._plates.get((det.camera, det.track_id))
+        if text is None or self.gate is None:     # not reported (offline): nothing to repeat
+            return
+        try:
+            self.gate.present(det.camera, text)
+        except Exception as e:
+            print(f"[gate] error on present {det.camera} track #{det.track_id}: {e!r}",
+                  flush=True)
+
     def _handle_left(self, det):
         """The car of this track is out of frame: report its plate as gone."""
         text = self._plates.pop((det.camera, det.track_id), None)
-        if text is None:          # never read (unreadable / not sent): nothing to report
+        if text is None:          # never reported (offline / queue full): nothing to report
             print(f"[ocr] {det.camera} track #{det.track_id} left (plate unknown, not sent)",
                   flush=True)
             return
@@ -722,6 +771,19 @@ class OCRWorker:
 # ============================================================================
 # 8. MAIN LOOP
 # ============================================================================
+def send_health(gate, uptime_s, cameras, now):
+    """Health telemetry for ThingsBoard. True when done (sent, dry run or no gate),
+    False when offline, so the main loop tries again on the next pass."""
+    if gate is None:
+        return True
+    camera_ok = all(now - cam.last_frame_time < CAMERA_TIMEOUT for cam in cameras)
+    try:
+        return gate.health(uptime_s, VERSION, camera_ok)
+    except Exception as e:
+        print(f"[gate] health error: {e!r}", flush=True)
+        return True               # don't retry on every pass of the loop
+
+
 def _on_sigterm(*_):          # treat `docker stop` like Ctrl+C
     raise KeyboardInterrupt
 
@@ -746,7 +808,7 @@ def main():
               flush=True)
 
     cameras, server = [], None
-    ocr_worker = OCRWorker(OCR_QUEUE_SIZE).start()
+    ocr_worker = OCRWorker(OCR_QUEUE_SIZE, REGIONS).start()
     try:
         for name, device in CAMERAS.items():
             cameras.append(Camera(name, device, FRAME_WIDTH, FRAME_HEIGHT).start())
@@ -757,7 +819,14 @@ def main():
         last_ids = {cam.name: 0 for cam in cameras}
         views = {name: None for name in REGIONS}      # latest annotated image per region
         last_save, fps = 0.0, 0.0
+        started, last_health = time.monotonic(), None
         while True:
+            # health telemetry, also while no frames come (cameraOk then turns false)
+            mono = time.monotonic()
+            if last_health is None or mono - last_health >= HEALTH_EVERY:
+                if send_health(ocr_worker.gate, mono - started, cameras, mono):
+                    last_health = mono
+
             # collect a new frame from every camera that has one, cut into its regions
             items = []
             for cam in cameras:
