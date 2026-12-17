@@ -71,13 +71,13 @@ Podjela je **[PRIJEDLOG]**; potvrditi na sljedećem sastanku. Rule chain se radi
 
 | tko | zadatak |
 |---|---|
-| Patrik | ⬜ potvrditi [ugovor 2.0](../sustav/komunikacijski-ugovor.md) s timom · ⬜ fiksne adrese laptopa i Jetsona u mreži makete · ⬜ ažurirati demo scenarij |
+| Patrik | ⬜ potvrditi [ugovor 2.1](../sustav/komunikacijski-ugovor.md) s timom · ⬜ odlučiti: laboratorijski ThingsBoard ili laptop · ⬜ fiksne adrese laptopa i Jetsona u mreži makete · ⬜ ažurirati demo scenarij |
 | Anja | ⬜ `provision.py`: gateway uređaji i atributi asseta `Garage` · ⬜ rule chain (ulaz, izlaz, `HOLD_OPEN`, zatvaranje, ručno odobravanje, alarmi) · ⬜ izvoz rule chaina u repo · ⬜ dashboardi na asset `Garage` |
 | Luka | ⬜ pravila odluke u rule chainu s Anjom · ⬜ firmware rampi: Gateway API, RPC `open`/`close` |
 | Toma | ⬜ firmware senzora: Gateway API, telemetrija mjesta i broj slobodnih mjesta |
 | Lovro | ⬜ sesije i naplata u rule chainu (TBEL, isti rezultati kao `pricing.py`) · ⬜ skripta koja pušta testne slučajeve kroz ThingsBoard (R-20) |
-| Sven | ⬜ YOLO tracker: `ARRIVED`/`PRESENT`/`LEFT` po kameri, ROI · ⬜ ALPR u Dockeru na Jetsonu s obje kamere |
-| Lukas | ⬜ ALPR kao gateway `alpr-service`: RPC `readPlate`, glasanje preko 3 isječka, pouzdanost = najmanji znak · ⬜ mjerenje praga na ≥ 300 isječaka |
+| Sven | ✅ YOLO praćenje, najbolji isječak po vozilu, ALPR u Dockeru · ⬜ `ocr.py` prema [ugovoru 2.1](../sustav/komunikacijski-ugovor.md#stanje-u-kodu-alpr-a): `conf` = najmanji znak bez praga, registracija samo ASCII · ⬜ jedna kamera s regijama ulaza i izlaza isprobati na Jetsonu |
+| Lukas | ✅ `gate.py`: očitanje i `left` prema ThingsBoardu · ⬜ `gate.py` prema [ugovoru 2.1](../sustav/komunikacijski-ugovor.md#stanje-u-kodu-alpr-a): gateway `alpr-service` s oznakom rampe, nečitljivo vozilo, `present`, telemetrija zdravlja · ⬜ mjerenje praga na ≥ 300 isječaka |
 | Leo | ⬜ mobilna aplikacija čita asset `Garage` umjesto `Garage-Edge` |
 
 ## Blagdanska stanka (T10–T11, 21.12.2026. – 3.1.2027.)

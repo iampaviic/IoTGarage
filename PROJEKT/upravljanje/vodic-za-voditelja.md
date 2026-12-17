@@ -19,15 +19,15 @@ Dokument se ne kopira na GitLab ([.gitlab-tjedni](../../.gitlab-tjedni/README.md
 
 Tim je odabrao varijantu B ([D-014](odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): odluke, sesije i
 naplatu radi rule chain u ThingsBoardu na laptopu, a Jetson radi samo ALPR. Kod je napisan za varijantu A, pa
-veći dio integracije treba ponovno napraviti prema [ugovoru 2.0](../sustav/komunikacijski-ugovor.md).
+veći dio integracije treba ponovno napraviti prema [ugovoru 2.1](../sustav/komunikacijski-ugovor.md).
 
 | dio | stanje |
 |---|---|
 | plan projekta (gantogram, kontrolne točke) | ✅ [PROJEKT/plan-projekta](../plan-projekta) |
-| arhitektura i komunikacijski ugovor | ✅ varijanta B opisana ([arhitektura](../sustav/arhitektura.md), ugovor 2.0 je **[PRIJEDLOG]**); varijanta A napisana u kodu |
+| arhitektura i komunikacijski ugovor | ✅ varijanta B opisana ([arhitektura](../sustav/arhitektura.md), ugovor 2.1 prema timskom ALPR kodu, dio za ESP32 je **[PRIJEDLOG]**); varijanta A napisana u kodu |
 | ThingsBoard: rule chain (odluke, sesije, naplata, ručno odobravanje) | ⬜ treba napraviti |
 | ThingsBoard: uređaji, 2 dashboarda, 7 alarma | ✅ za varijantu A; ⬜ gateway uređaji, asset `Garage`, dashboardi na asset |
-| ALPR: YOLO + fast-plate-ocr | ✅ prva verzija s ulaznom kamerom, OCR točan na 98 od 107 isječaka; ⬜ veza s ThingsBoardom, druga kamera |
+| ALPR: YOLO + fast-plate-ocr | ✅ prva verzija s ulaznom kamerom, OCR točan na 98 od 107 isječaka, slanje očitanja ThingsBoardu (`gate.py`); ⬜ dopune prema ugovoru 2.1, jedna kamera s regijama ulaza i izlaza na Jetsonu |
 | firmware za oba ESP32 | ✅ preveden za varijantu A; ⬜ prebaciti na ThingsBoard (Gateway API, RPC); ⬜ isprobati na hardveru |
 | varijanta A: edge servis, baza, bridge, simulacija | ✅ napisano i testirano; ostaje kao referenca i rezerva za demonstraciju |
 | automatski testovi (Python i oba firmwarea, u CI-u) | ✅ prolaze (kod varijante A i firmware) |
@@ -41,18 +41,17 @@ Najveći rizik je rok: rule chain, firmware i ALPR treba prebaciti na ThingsBoar
 
 Priča jednog autića:
 
-1. Autić dođe do ulazne rampe i stane na graničnik. Ulazna kamera vidi njegovu pločicu.
-2. ALPR na Jetsonu (uz maketu) stalno gleda kameru i javi ThingsBoardu "vozilo je na ulazu"
-   (telemetrija `presenceEvent: ARRIVED`). Na rampi nema senzora.
-3. Rule chain u ThingsBoardu pošalje ALPR-u RPC `readPlate`. ALPR uzme do 3 isječka pločice, pročita znakove (OCR)
-   i vrati registraciju s pouzdanošću.
+1. Autić dođe do ulazne rampe i stane na graničnik. Kamera ga vidi u lijevom dijelu kadra (regija ulaza).
+2. ALPR na Jetsonu (uz maketu) stalno gleda kameru. Kad pločicu vidi na 3 slike, uzme najbolji isječak, pročita
+   znakove (OCR) i pošalje ThingsBoardu registraciju s pouzdanošću kao uređaj `ALPR-Entrance`. Na rampi nema senzora.
+3. Rule chain u ThingsBoardu provjeri format registracije i pouzdanost.
 4. Ako je pouzdanost iznad praga, ima slobodnih mjesta i vozilo već nije unutra, rule chain zapiše odluku
    `GRANTED`, otvori parkirnu sesiju na assetu `Garage` i rampi pošalje RPC `open`.
-5. ESP32 rampi okrene servo. Dok kamera vidi autić, ALPR svake 4 s javlja `PRESENT` i rule chain drži rampu gore.
-   Kad autić prođe i kamera ga 2 s ne vidi, ALPR javi `LEFT` i rule chain pošalje `close`.
+5. ESP32 rampi okrene servo. Dok kamera vidi autić, ALPR svake 4 s javlja `present` i rule chain drži rampu gore.
+   Kad autić prođe i kamera ga ~2 s ne vidi, ALPR javi `left` i rule chain pošalje `close`.
 6. Autić parkira na P03. Ultrazvučni senzor iznad mjesta to vidi, ESP32 senzora javi ThingsBoardu "P03 zauzeto", a
    ledica tog mjesta na LED traci postane crvena.
-7. Izlaz ide isto: kamera na izlazu, rule chain pronađe sesiju, izračuna trajanje i cijenu i otvori rampu.
+7. Izlaz ide isto: desni dio kadra (`ALPR-Exit`), rule chain pronađe sesiju, izračuna trajanje i cijenu i otvori rampu.
 8. Dashboard u ThingsBoardu prikazuje sve u stvarnom vremenu, s poviješću, alarmima i gumbima za ručno odobravanje.
    Mobilna aplikacija čita analitiku iz ThingsBoarda.
 
@@ -64,7 +63,7 @@ rampe se otvaraju samo tipkom, a firmware ih sam zatvara nakon 10 s. Detalji su 
  MAKETA                         EDGE RAČUNALO (Jetson Orin Nano)          LAPTOP
  ESP32 senzora (6 mjesta) ─────────────── MQTT (token) ─────────────────► ThingsBoard (Docker)
  ESP32 rampi (2 rampe)  ◄──────────────── MQTT, RPC ───────────────────►  rule chain: odluke,
- 2 USB kamere ────────────────► ALPR (YOLO + OCR) ◄─── MQTT, RPC ──────►  sesije, naplata
+ USB kamera ──────────────────► ALPR (YOLO + OCR) ───── MQTT ──────────►  sesije, naplata
                                                                           dashboardi, alarmi
                                                                                 │
                                                                           mobilna aplikacija
@@ -80,11 +79,11 @@ laptop (ThingsBoard s rule chainom, dashboard na demonstraciji). Svi su spojeni 
 | MQTT | jednostavan protokol za poruke: uređaj pošalje poruku na *temu*, a dobije je onaj tko je *pretplaćen* na tu temu |
 | MQTT ThingsBoarda | ugrađeni MQTT na laptopu, port 1884; uređaj šalje samo svoje podatke i prima samo svoje RPC naredbe |
 | access token | "lozinka" uređaja u ThingsBoardu; ESP32 i ALPR ga šalju kao korisničko ime pri spajanju; ne komita se |
-| gateway uređaj | uređaj koji šalje podatke za više uređaja: ESP32 senzora za 6 mjesta, ESP32 rampi za 2 rampe, ALPR za 2 kamere |
+| gateway uređaj | uređaj koji šalje podatke za više uređaja: ESP32 senzora za 6 mjesta, ESP32 rampi za 2 rampe, ALPR za regije ulaza i izlaza |
 | telemetrija, atribut | telemetrija = vrijednosti kroz vrijeme (stanje mjesta); atribut = trenutna postavka ili stanje (prag, aktivne sesije) |
 | asset `Garage` | objekt u ThingsBoardu koji predstavlja garažu: postavke, aktivne sesije, odluke i analitika |
 | rule chain | lanac pravila u ThingsBoardu (čvorovi i TBEL skripte) koji donosi odluke, vodi sesije i šalje naredbe |
-| RPC | naredba iz ThingsBoarda prema uređaju (`open`, `close`, `readPlate`) s odgovorom; tako rade i gumbi na dashboardu |
+| RPC | naredba iz ThingsBoarda prema uređaju (`open`, `close`) s odgovorom; tako rade i gumbi na dashboardu |
 | komunikacijski ugovor | popis ključeva telemetrije i RPC metoda ([komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md)) |
 | ESP32 | mali mikrokontroler s Wi-Fi-jem; imamo dva, za senzore mjesta i za rampe |
 | firmware | program na ESP32 (C++); prevodi se i učitava s PlatformIO u VS Codeu |
@@ -113,8 +112,8 @@ Leo (rizik R-11).
 
 | odluka | prijedlog | gdje |
 |---|---|---|
-| druga kamera | potrebna je, jer kamera javlja i dolazak vozila (D-007, D-012); do tada jedna premještana kamera, a rampa bez kamere radi tipkom | [odluke.md](odluke.md), [nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera) |
-| komunikacijski ugovor 2.0 | potvrditi imena ključeva i RPC metoda s Anjom, Lukom, Tomom i Lukasom prije izmjene firmwarea | [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) |
+| kamera | odlučeno: jedna kamera za obje rampe, kadar podijeljen na ulaz i izlaz (D-016); položaj ovisi o novom tlocrtu | [odluke.md](odluke.md#d-016-jedna-kamera-za-obje-rampe), [nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera) |
+| komunikacijski ugovor 2.1 | ALPR dio prema timskom kodu (D-015); potvrditi dio za ESP32 s Anjom, Lukom i Tomom prije izmjene firmwarea; odlučiti laboratorijski ThingsBoard ili laptop | [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) |
 | podjela posla za varijantu B | prijedlog u planu rada | [plan-rada.md](plan-rada.md#prelazak-na-varijantu-b-d-014-od-16122026-do-kt6) |
 | tko smije ući | `policy: open` (svaka valjana pločica) ili `allowlist` (samo s popisa) | atribut `policy` asseta `Garage` |
 | naplata | prijedlog D-009 | [model-podataka.md](../sustav/model-podataka.md#pravilo-naplate) |
@@ -156,7 +155,7 @@ Uspjeh: `pytest` završi s `passed` bez grešaka, `simulacija.py --broker` na kr
 
 Ovo je postupak za varijantu B kad je hardver spojen i ožičen. Kako se do toga dolazi dio po dio, piše u
 [planu integracije](plan-integracije.md). Dijelovi označeni s ⬜ čekaju da firmware, ALPR i rule chain budu
-prebačeni na ThingsBoard ([ugovor 2.0](../sustav/komunikacijski-ugovor.md)); do tada vrijede upute varijante A iz
+prebačeni na ThingsBoard ([ugovor 2.1](../sustav/komunikacijski-ugovor.md)); do tada vrijede upute varijante A iz
 ranije verzije ovog vodiča (git povijest datoteke).
 
 ### 6.1 Mreža i adrese
@@ -205,8 +204,8 @@ Uspjeh: tri gateway uređaja su aktivna, a asset `Garage` ima atribute `policy`,
    docker run --rm hello-world            # mora ispisati "Hello from Docker!"
    ```
 4. Kod: `git clone https://github.com/iampaviic/iotgarage.git ~/IoTGarage`.
-5. ⬜ ALPR (YOLO + fast-plate-ocr) pokreće se u Dockeru prema uputama u `SOFTWARE/alpr`, s adresom laptopa, portom
-   1884 i tokenom `alpr-service`. Kontejner treba `restart: unless-stopped`, da se nakon restarta Jetsona pokrene sam,
+5. ⬜ ALPR (YOLO + fast-plate-ocr) pokreće se u Dockeru prema uputama u `SOFTWARE/alpr`; adresa, port i token
+   `alpr-service` su u `tb.env` (laboratorijski ThingsBoard: port 8883 s TLS-om; laptop: port 1884). Kontejner treba `restart: unless-stopped`, da se nakon restarta Jetsona pokrene sam,
    i OCR model ugrađen u image, jer Jetson na demonstraciji nema internet.
 
 Jetson uvijek gasi sa `sudo shutdown -h now`, jer naglo isključivanje može oštetiti microSD.
@@ -243,8 +242,8 @@ su u `include/config.h`.
    stalna imena iz `/dev/v4l/by-id/` (ne `/dev/video0`), pa zamjena USB utora ne zamijeni ulaznu i izlaznu kameru.
 3. Samo jedna kamera: rampa bez kamere ne javlja dolazak; vozilo se pušta tipkom ili gumbom na dashboardu.
 4. Svjetlo: LED traka s difuzorom iznad zone kamere i pločice na mat papiru, bez odsjaja.
-5. ⬜ Provjera: autić na zaustavnoj crti → na uređaju `ALPR-Entrance` u ThingsBoardu `presenceEvent: ARRIVED`;
-   autić prođe → `LEFT`. Ako kamera javlja vozilo bez autića, suzi joj ROI u konfiguraciji ALPR-a.
+5. ⬜ Provjera: autić na zaustavnoj crti → na uređaju `ALPR-Entrance` u ThingsBoardu očitanje (`plate`, `conf`);
+   autić prođe → `left`. Ako kamera javlja vozilo bez autića, suzi regiju te rampe (`REGIONS` u ALPR-u).
 
 ### 6.7 Svaki put kad pališ sustav
 
@@ -275,8 +274,8 @@ rokovima su u [plan-integracije.md](plan-integracije.md). Svaki tjedan s timom n
 | ESP32 se resetira kad se servo pomakne | pad napona | servo s adaptera, zajednička masa, kondenzator 1000 µF uz servo |
 | senzor uvijek `TIMEOUT` / `UNKNOWN` | ECHO nije spojen kroz djelitelj na pravi pin, senzor bez 5 V | provjeri pin u [shemi](../maketa/shema-spajanja.md), napon djelitelja, serijski `cal` |
 | mjesto treperi | senzor vidi zid ili nije okomit, pragovi preblizu | montaža, ponovno `kalibracija.py` |
-| autić stoji pred rampom, a ništa se ne događa | kamera ne vidi pločicu (kadar, fokus, svjetlo) ili ALPR nije spojen | na `ALPR-Entrance` nema `ARRIVED`; provjeri kadar i zapise ALPR-a; do popravka tipka na rampi ili gumb na dashboardu |
-| rampa se otvara bez autića / čitanje se pokreće samo od sebe | kamera vidi parkirani autić, susjednu traku ili pločicu na stolu | suzi ROI te kamere u konfiguraciji ALPR-a |
+| autić stoji pred rampom, a ništa se ne događa | kamera ne vidi pločicu (kadar, fokus, svjetlo) ili ALPR nije spojen | na `ALPR-Entrance` nema očitanja; provjeri kadar i zapise ALPR-a; do popravka tipka na rampi ili gumb na dashboardu |
+| rampa se otvara bez autića / čitanje se pokreće samo od sebe | kamera vidi parkirani autić, susjednu traku ili pločicu na stolu | suzi regiju te rampe (`REGIONS` u ALPR-u) |
 | rampa se spusti dok je autić ispod nje | autić je zastao, a kamera ga više ne vidi | gurni autić bez zastajanja; ako se ponavlja, pomakni zaustavnu crtu ili kameru da gubi pločicu kasnije (R-17) |
 | rampa se ne otvara iako je registracija pročitana | odluka nije `GRANTED` ili RPC `open` nije stigao | na assetu `Garage` pogledaj `decision` i `decisionReason` (`GARAGE_FULL`, `ALREADY_INSIDE`, `MANUAL_REQUIRED`); *debug* zapis rule chaina |
 | uvijek `MANUAL_REQUIRED` | mutna slika, odsjaj, loše svjetlo, pločica nije ispisana na 100 %, prevelik `acceptThreshold` | fokus i udaljenost kamere, mat papir, difuzor, graničnik kotača; prag prema mjerenju |
@@ -284,6 +283,6 @@ rokovima su u [plan-integracije.md](plan-integracije.md). Svaki tjedan s timom n
 | gumbi na dashboardu ne rade ništa | rule chain ne presreće RPC ili uređaj nije aktivan | *debug* zapis rule chaina; aktivnost `esp32-gates` |
 | `pytest` ili `simulacija.py` ne rade na laptopu | `.venv` nije aktiviran ili ne radiš iz mape `SOFTWARE` | `cd IoTGarage/SOFTWARE`, aktiviraj `.venv` |
 
-Ako ništa od toga ne pomogne, pošalji istu poruku s laptopa (`mosquitto_pub` s tokenom uređaja, [ugovor 2.0](../sustav/komunikacijski-ugovor.md#alati))
+Ako ništa od toga ne pomogne, pošalji istu poruku s laptopa (`mosquitto_pub` s tokenom uređaja, [ugovor 2.1](../sustav/komunikacijski-ugovor.md#alati))
 umjesto hardvera. Ako tako radi, problem je u hardveru ili mreži. Ako ne radi ni tako, problem je u rule chainu ili
 kodu i javi se vlasniku tog dijela.

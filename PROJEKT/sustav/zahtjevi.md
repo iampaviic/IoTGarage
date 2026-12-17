@@ -49,4 +49,4 @@ vlasnica ThingsBoarda i dosadašnji vlasnik pravila.
 | NFR-07 | Vremena u ThingsBoardu su UTC (epoch ms); ALPR šalje `ts` u UTC | 100 % zapisa | TC-C01 |
 | NFR-08 | Privatnost: samo izmišljene registracije, nema spremanja punih slika, brisanje nakon 30 dana | provjera konfiguracije | TC-P01 |
 | NFR-09 | Svaki podsustav ima simulacijski način | simulatori varijante A rade s Mosquittom; za varijantu B treba emulator uređaja prema ThingsBoardu | TC-I11 |
-| NFR-10 | Svaka poruka poštuje komunikacijski ugovor 2.0 | 0 odstupanja tijekom demo scenarija (provjera skriptom preko REST API-ja) | TC-C01 |
+| NFR-10 | Svaka poruka poštuje komunikacijski ugovor 2.1 | 0 odstupanja tijekom demo scenarija (provjera skriptom preko REST API-ja) | TC-C01 |

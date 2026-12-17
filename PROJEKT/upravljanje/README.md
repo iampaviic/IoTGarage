@@ -11,7 +11,7 @@ dokumentaciju.
 | [odluke.md](odluke.md) | dnevnik odluka (neke su još prijedlozi) |
 | [sastanci/](sastanci) | [predložak](sastanci/predlozak.md) zapisnika; zapisnici tjednih sastanaka su u [OSTALO/Zapisnici](../../OSTALO/Zapisnici) (kao na GitLabu) |
 | [arhitektura.md](../sustav/arhitektura.md) | blok-dijagram, tokovi ulaska i izlaska, rad kad podsustav ispadne |
-| [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) | MQTT teme, JSON poruke i pravila (QoS, retained, requestId, UTC) |
+| [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) | ThingsBoard: teme, ključevi telemetrije, poruke ALPR-a, RPC rampi i pravila odlučivanja (verzija 2.1) |
 | [zahtjevi.md](../sustav/zahtjevi.md) | funkcionalni i nefunkcionalni zahtjevi s vlasnikom i testom |
 | [SOFTWARE/ugovor](../../SOFTWARE/ugovor) | ugovor kao Python paket `garage_contract`: teme, JSON sheme, validacija, monitor |
 | [SOFTWARE/integracija](../../SOFTWARE/integracija) | simulacija cijelog sustava na jednom laptopu i end-to-end testovi |

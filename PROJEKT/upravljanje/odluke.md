@@ -38,6 +38,7 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
 - **Odluka:** kamera na mostu iznad trake, 200 mm iza crte rampe, 130 mm visoko, ruka rampe na 50–58 mm (provjereno kalkulatorom). Za početak jedna kamera koja se premješta između dva fiksna nosača; druga kamera (~20 €) ako budžet dopušta.
 - **Izmjena (D-012):** kamera sada javlja i dolazak vozila, pa su potrebne dvije kamere. S jednom premještanom kamerom rampa bez kamere ima `presence: false` i vozilo se pušta tipkom ili s dashboarda.
 - **Posljedice:** `edge.yaml` → `gates.*.camera`; vidi `PROJEKT/maketa/nacrt-makete.md`.
+- **Izmjena (D-016):** jedna kamera za obje rampe, kadar podijeljen na regiju ulaza i regiju izlaza.
 
 ### D-008 Pločice: tiskane, 60 mm, poznati font
 - **Odluka:** sve pločice generira `SOFTWARE/alpr/tools/generate_plates.py` (izmišljene, HR format, 60 × 12,7 mm). OCR ima dva motora: Tesseract (opći) i usporedbu s predlošcima istog fonta (vrlo pouzdan za naše pločice); rezultati glasaju.
@@ -47,6 +48,7 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
 ### D-009 Pravila odluke i naplate
 - Pragovi 0.85 / 0.60 i 3 pokušaja ([komunikacijski ugovor](../sustav/komunikacijski-ugovor.md#pravila-odlučivanja)). Naplata i demo profil (1 minuta = 1 sat): [model-podataka.md](../sustav/model-podataka.md#pravilo-naplate).
 - **Izmjena (D-014):** pravila su u rule chainu ThingsBoarda. Pouzdanost je najmanja vjerojatnost znaka, prag je atribut `acceptThreshold` asseta `Garage` (početno 0,95, potvrditi mjerenjem); ponovni pokušaji su u ALPR-u, pa nema praga 0,60 ni odluke `RETRY`.
+- **Izmjena (D-015):** pouzdanost je i dalje najmanja vjerojatnost znaka (ključ `conf`), ali iz jednog najboljeg isječka; ALPR ne ponavlja čitanje. Mjerenje na 107 isječaka: uz prag 0,95 prolazi 87 od 98 točnih očitanja i nijedno od 9 pogrešnih.
 
 ### D-010 SQLite za sesije
 - **Odluka:** SQLite datoteka na edge računalu (bez servera), WAL način; ThingsBoard dobiva samo događaje.
@@ -61,6 +63,7 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
 - **Odluka:** ALPR servis stalno gleda kamere (4 slike u sekundi, samo detekcija pločice) i šalje `garage/alpr/<gate>/presence` (retained): pločica na 3 slike zaredom = vozilo stiglo, 6 slika bez pločice = otišlo. Access control na dolazak pokreće čitanje, dok kamera vidi pušteno vozilo svake 4 s šalje rampi `OPEN` (`HOLD_OPEN`), a 2 s nakon odlaska `CLOSE` (`VEHICLE_PASSED`). Firmware rampe više nema `vehiclePresent`, sigurnosno ponovno otvaranje, stanje `ERROR` ni naredbu `RESET`; bez naredbe se sam zatvori 10 s nakon zadnjeg `OPEN`. Ugovor je zato verzija 1.1.
 - **Posljedice:** svaka rampa treba svoju kameru (D-007). Rampa nema sigurnosni senzor: na maketi je to prihvatljivo (slab servo, plastični autić), a u stvarnoj garaži trebala bi induktivna petlja ili fotoćelija (R-17). Kamera koja ne vidi pločicu (prljava, zaklonjena) ne pokreće ništa; tada se koristi tipka ili dashboard (R-18).
 - **Izmjena (D-014):** prisutnost i dalje javlja ALPR, ali ThingsBoardu (`presenceEvent` `ARRIVED`/`PRESENT`/`LEFT`); `HOLD_OPEN` i zatvaranje šalje rule chain, a 2 s čekanja prije zatvaranja prelazi u ALPR (`LEFT` tek nakon 2 s bez pločice).
+- **Izmjena (D-015, D-016):** dolazak vozila je samo očitanje (`plate`, `conf`); dok je vozilo vidljivo ALPR šalje `present` svake 4 s, a nakon ~2,3 s bez pločice `left`. Obje rampe gleda jedna kamera.
 
 ### D-013 LED traka umjesto pojedinačnih ledica mjesta
 - **Odluka:** jedna WS2812B traka (60 LED/m, 39 ledica) uz rub mosta iznad mjesta, na jednom pinu (GPIO25). Svako mjesto pali samo ledicu na svojoj sredini (`SPOT_LED[]` u `config.h`): zelena slobodno, crvena zauzeto, plava kad senzor ne radi. Ostale ledice su ugašene.
@@ -85,3 +88,32 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
   - Pravila iz `SOFTWARE/edge/edge_service/decisions.py` i naplata iz `SOFTWARE/baza/parking_sessions/pricing.py`
     prepisuju se u TBEL; njihovi testovi su popis slučajeva koje rule chain mora proći (R-20).
   - Zahtjev NFR-01 (rad bez ThingsBoarda) više ne vrijedi.
+- **Izmjena (D-015):** ALPR ne odgovara na RPC `readPlate`, nego sam šalje očitanje; ugovor je verzija 2.1.
+
+### D-015 ALPR sam šalje očitanje (ugovor 2.1)
+- **Kontekst:** ugovor 2.0 predvidio je da rule chain na dolazak vozila pozove RPC `readPlate`, a ALPR odgovori
+  očitanjem. Tim je ALPR napisao drukčije: Lukasov `gate.py` šalje očitanje čim ga OCR pročita i poruku kad vozilo
+  ode. Rule chain još nije napisan.
+- **Odluka:** ugovor slijedi kod ([komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md), verzija 2.1).
+  Nema `readPlate`; ALPR jednom po vozilu šalje očitanje (`plate`, `conf`), dok je vozilo vidljivo `present` svake
+  4 s, a na odlasku `left`. Iz 2.0 ostaje: gateway `alpr-service` s uređajima `ALPR-Entrance` i `ALPR-Exit`,
+  registracije samo ASCII, pouzdanost je najmanja vjerojatnost znaka, a prag je u rule chainu.
+- **Posljedice:**
+  - Rule chain je jednostavniji (nema RPC-a s odgovorom ni roka od 10 s), a ALPR ne glasa preko 3 isječka.
+  - Jedno očitanje po vozilu: nesigurno ili nečitljivo očitanje ide operateru, nema ponovnog pokušaja.
+  - Kod ALPR-a treba dopuniti: gateway API s oznakom rampe, najmanji znak umjesto prosjeka, ASCII, poruka za
+    nečitljivo vozilo, `present` i telemetrija zdravlja (popis u ugovoru, „Stanje u kodu ALPR-a“). Mjerenje je
+    pokazalo da prosjek znakova uz sadašnji prag 0,50 propušta svih 9 pogrešnih očitanja od 107 isječaka.
+  - Tim koristi laboratorijski ThingsBoard (MQTT preko TLS-a); koji se koristi na demonstraciji treba potvrditi.
+
+### D-016 Jedna kamera za obje rampe
+- **Kontekst:** D-007 i D-012 tražile su kameru po rampi. Prof. Kušek predložio je jednu kameru podijeljenu na dvije
+  regije (zapisnik 3. sastanka).
+- **Odluka:** jedna kamera vidi ulaznu rampu na lijevoj strani kadra, a izlaznu na desnoj. ALPR reže svaki kadar na
+  te dvije regije i svaku obrađuje kao zasebnu kameru (vlastito praćenje); regija ulaza šalje kao `ALPR-Entrance`,
+  regija izlaza kao `ALPR-Exit`.
+- **Posljedice:**
+  - Kadar je 1920 × 1080, da pločice i u pola kadra imaju dovoljno piksela (OCR je provjeren na isječcima
+    širokim od ~140 px naviše).
+  - Pločica na granici regija ne čita se, pa između traka treba razmak ili pregrada.
+  - Položaj kamere ovisi o novom tlocrtu makete.

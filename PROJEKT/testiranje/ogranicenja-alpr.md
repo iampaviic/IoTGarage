@@ -1,6 +1,6 @@
 # Kada ALPR ne radi (ograničenja)
 
-ALPR na Jetsonu: YOLO detektor pločica (`models/plate.pt` / TensorRT engine), praćenje po kameri, fast-plate-ocr
+ALPR na Jetsonu: YOLO detektor pločica (`models/plate.pt` / TensorRT engine), praćenje po regiji kadra (ulaz, izlaz), fast-plate-ocr
 (odluka D-008). Odluku o pristupu donosi ThingsBoard prema pragu `acceptThreshold` (D-014). Parametri u nastavku su
 iz `SOFTWARE/alpr/main.py` (konstante i varijable okoline, npr. `PLATE_CONF`). **Dopuniti stvarnim primjerima**
 nakon snimanja makete.
@@ -16,7 +16,9 @@ fast-plate-ocr na 107 označenih isječaka iz `SOFTWARE/alpr/testdata/crops` (8 
 | prag 0,95 na **najmanjoj** vjerojatnosti znaka | prihvaćeno 87/98 točnih, **0/9 krivih** |
 | prag 0,85 na **prosječnoj** vjerojatnosti znaka | prihvaćeno 98/98 točnih, ali i 8/9 krivih |
 
-Zato je pouzdanost čitanja (`ocrConfidence`) najmanja vjerojatnost znaka, a ne prosjek, i početni prag je 0,95.
+Zato je pouzdanost čitanja (`conf`) najmanja vjerojatnost znaka, a ne prosjek, i početni prag je 0,95. Sadašnji
+`ocr.py` još vraća prosjek i odbacuje očitanja ispod 0,50, što propušta svih 9 krivih; treba ga promijeniti
+([ugovor, stanje u kodu](../sustav/komunikacijski-ugovor.md#stanje-u-kodu-alpr-a)).
 Grb između slova i brojki model ponekad pročita kao „1“; to je najčešća greška. Ispod praga odluka je
 `MANUAL_REQUIRED`, nikad automatsko otvaranje.
 
@@ -35,16 +37,20 @@ Grb između slova i brojki model ponekad pročita kao „1“; to je najčešća
 
 ## Dolazak vozila (kamera umjesto senzora na rampi)
 
-Vozilo pred rampom javlja ALPR (`presenceEvent` u ThingsBoard, vidi
-[komunikacijski ugovor](../sustav/komunikacijski-ugovor.md#uređaji-i-telemetrija)): trag postaje pravi nakon
-`MIN_HITS` = 3 detekcije u ROI-ju (`ARRIVED`), dok je vidljiv šalje `PRESENT` svake 4 s, a `LEFT` kad pločica 2 s
-nije viđena. **Izmjeriti na stvarnim slikama makete.** ⬜ Javljanje dolaska/odlaska i ROI još nisu u kodu ALPR-a.
+Vozilo pred rampom javlja ALPR samim očitanjem (vidi
+[komunikacijski ugovor](../sustav/komunikacijski-ugovor.md#poruke-alpr-a)): trag postaje pravi nakon `MIN_HITS` = 3
+detekcije u regiji rampe, ALPR čeka najbolji isječak (najviše 1,5 s od pojave) i šalje očitanje. Dok je vozilo
+vidljivo šalje `present` svake 4 s, a `left` kad pločica ~2,3 s nije viđena (`MAX_AGE` 1,3 s i `LEAVE_GRACE` 1 s).
+**Izmjeriti na stvarnim slikama makete.** Očitanje i `left` su u kodu (`gate.py`); ⬜ `present` i regije još nisu
+isprobani na maketi.
 
 | situacija | što se događa | mjera |
 |---|---|---|
-| pločica prljava, zaklonjena ili je nema | dolazak se ne javi, ništa se ne pokreće | operater: tipka na rampi ili gumb na dashboardu |
-| kamera vidi parkirane autiće, susjednu traku ili pločicu na stolu | lažni dolazak, pokreće se čitanje (i rampa se može otvoriti) | ROI po kameri, kadar samo na zaustavnu crtu |
-| autić zastane ispod rampe, a kamera više ne vidi pločicu | rampa se spusti ~2 s nakon gubitka | gurati bez zastajanja; zaustavna crta i kadar (R-17) |
-| kratki gubitak pločice (ruka, odsjaj) | ignorira se ako traje kraće od 2 s | vrijeme do `LEFT` u ALPR-u |
-| kamera ne radi | nema dolazaka; `readPlate` vraća `CAMERA_ERROR` | provjeriti kabel; ručno otvaranje |
+| pločica nije pronađena (prljava, zaklonjena ili je nema) | dolazak se ne javi, ništa se ne pokreće | operater: tipka na rampi ili gumb na dashboardu |
+| pločica pronađena, ali je OCR ne pročita | očitanje s praznim `plate` → `MANUAL_REQUIRED` | operater odobrava gumbom |
+| kamera vidi parkirane autiće, susjednu traku ili pločicu na stolu | lažni dolazak, šalje se očitanje (i rampa se može otvoriti) | uska regija po rampi (`REGIONS`), kadar samo na zaustavnu crtu |
+| pločica na granici regija ulaza i izlaza | ne čita se ni u jednoj regiji | razmak ili pregrada između traka |
+| autić zastane ispod rampe, a kamera više ne vidi pločicu | rampa se spusti ~2,3 s nakon gubitka | gurati bez zastajanja; zaustavna crta i kadar (R-17) |
+| kratki gubitak pločice (ruka, odsjaj) | ignorira se ako traje kraće od ~2,3 s | `MAX_AGE` i `LEAVE_GRACE` u ALPR-u |
+| kamera ne radi | nema očitanja; `alpr-service` javlja `cameraOk: false` | provjeriti kabel; ručno otvaranje |
 | ALPR ili Jetson ne radi | `alpr-service` nije aktivan, alarm u ThingsBoardu, nema dolazaka | ručno otvaranje (gumb ili tipka) |
