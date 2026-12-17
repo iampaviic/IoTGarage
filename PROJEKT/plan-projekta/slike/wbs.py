@@ -11,7 +11,7 @@ BLUE, FILL, SURF = "#2a78d6", "#eaf2fc", "#ffffff"
 packages = [
     ("1 Upravljanje projektom", "Patrik", ["Plan, arhitektura, zahtjevi", "Komunikacijski ugovor (MQTT)",
                                              "Tjedni sastanci, rizici, odluke", "Objedinjavanje dokumentacije"]),
-    ("2 Fizička maketa", "Patrik + Lovro", ["Nacrt i nabava komponenti", "Baza, mjesta",
+    ("2 Fizička maketa", "Patrik + Lovro", ["Nacrt makete", "Baza, mjesta",
                                              "3D ispis i montaža", "Napajanje i ožičenje"]),
     ("3 Senzori mjesta", "Toma + Lovro", ["Firmware ESP32", "Filtriranje i pragovi",
                                           "MQTT, ponovno spajanje, heartbeat", "Test 20× po mjestu"]),
@@ -19,15 +19,15 @@ packages = [
                                              "MQTT naredbe i potvrde", "Pravila odluke o pristupu"]),
     ("5 ALPR – detekcija", "Sven", ["Kamera i pločice", "Detekcija i perspektiva", "Skup fotografija",
                                     "Mjerenje točnosti"]),
-    ("6 OCR i edge servis", "Lukas", ["OCR i normalizacija", "ALPR servis (kamera → OCR)",
+    ("6 OCR i edge servis", "Lukas", ["OCR i normalizacija", "ALPR servis",
                                       "Postavljanje na edge računalo", "Tablica točnosti OCR-a"]),
-    ("7 ThingsBoard", "Anja + Leo", ["Instalacija, entiteti, most (bridge)", "Nadzorni dashboard",
+    ("7 ThingsBoard", "Anja + Leo", ["Instalacija, entiteti, bridge", "Nadzorni dashboard",
                                      "Alarmi i obavijesti", "Analitički dashboard i API (Leo)"]),
     ("8 Baza, testovi, GitHub", "Lovro", ["Parkirne sesije i naplata", "Testni plan i zapisnik",
-                                          "Repozitorij, CI, ploča zadataka", "Korisničke upute"]),
-    ("9 Integracija i završetak", "Patrik + svi", ["Integracija (10 koraka)", "Stabilizacija i testovi",
-                                                     "Rezervni video", "Prezentacija i demonstracija"]),
-    ("10 Mobilna aplikacija", "Leo", ["Tehnologija i dizajn ekrana", "Dohvat podataka (ThingsBoard REST API)",
+                                          "CI", "Korisničke upute"]),
+    ("9 Integracija i završetak", "Patrik + svi", ["Integracija", "Stabilizacija i testovi",
+                                                     "Demo video", "Prezentacija i demonstracija"]),
+    ("10 Mobilna aplikacija", "Leo", ["Tehnologija i dizajn ekrana", "Dohvat podataka (REST API)",
                                       "Ekrani analitike (MVP)", "Testiranje i demo"]),
 ]
 
@@ -47,7 +47,7 @@ bus_y = 53.5
 # root
 ax.add_patch(FancyBboxPatch((38, 57), 34, 6, boxstyle="round,pad=0,rounding_size=1", fc=BLUE, ec=BLUE, lw=1.2))
 ax.text(55, 61.2, "IoT Garaža", ha="center", va="center", color="white", fontsize=12, fontweight="bold")
-ax.text(55, 58.7, "Pametna parkirna garaža s ALPR-om", ha="center", va="center", color="white", fontsize=9)
+ax.text(55, 58.7, "Pametna parkirna garaža", ha="center", va="center", color="white", fontsize=9)
 ax.plot([55, 55], [57, bus_y], color=LINE, lw=1.2, solid_capstyle="butt")
 ax.plot([lefts[0] - 2, lefts[2] - 2], [bus_y, bus_y], color=LINE, lw=1.2)
 

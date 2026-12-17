@@ -51,6 +51,10 @@ Rezultati svih testova (automatskih, u simulaciji i na maketi) vode se u
 [testnom zapisniku](PROJEKT/testiranje/testni-zapisnik.md).
 <!-- /gitlab -->
 
+**Mentori:** prof. dr. sc. Ivana Podnar Žarko, prof. dr. sc. Gordan Ježić i prof. dr. sc. Mario Kušek.
+
+**Asistenti:** Dora Kreković, Mislav Has i Leon Tišljarić.
+
 ## Arhitektura ukratko
 
 ```mermaid
