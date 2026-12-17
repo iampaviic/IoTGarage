@@ -1,7 +1,7 @@
 # Literatura i poveznice
 
 Popis izvora za poglavlje *Literatura* završne dokumentacije. Preuzete PDF datoteke (datasheetovi, članci)
-spremaju se u `OSTALO/literatura/`.
+spremaju se u `OSTALO/Literatura/` (samo na GitLabu, vidi [materijale od nastavnika](#materijali-od-nastavnika-samo-na-gitlabu)).
 
 ## Platforme i protokoli
 
@@ -33,3 +33,14 @@ spremaju se u `OSTALO/literatura/`.
 - WireViz (dijagrami ožičenja): https://github.com/wireviz/WireViz
 - Pandoc (sastavljanje dokumentacije): https://pandoc.org/
 - Mermaid (dijagrami u Markdownu): https://mermaid.js.org/
+
+## Materijali od nastavnika (samo na GitLabu)
+
+Mentori su ih stavili u službeni GitLab repozitorij (`OSTALO/Literatura/`, `OSTALO/pravopis.pdf`). Ovdje se ne
+kopiraju: to su tuđi radovi, a `ZR-Zokalj_prog_kod.zip` (257 MB) je i veći od ograničenja GitHuba (100 MB).
+
+- `ZavrsniRad_DomagojZokalj.pdf` i `ZR-Zokalj_prog_kod.zip` – završni rad o ALPR-u i OCR-u i njegovo programsko rješenje
+- `RAIJS_dokumentacija_1_.pdf` – tehnička dokumentacija prošlogodišnjeg projekta (Preddiplomski projekt 2025.)
+- `prva_verzija_plana_projekta-3.pdf`, `finalna_verzija_plana_projekta-RAIJS.pdf` – prva i finalna verzija plana
+  tog projekta (primjer)
+- `pravopis.pdf` – iz predloška repozitorija kolegija

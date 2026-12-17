@@ -9,7 +9,7 @@ dokumentaciju.
 | [plan-integracije.md](plan-integracije.md) | koraci H0–H11 spajanja hardvera, s naredbama i kriterijima uspjeha |
 | [rizici.md](rizici.md) | rizici s mjerama |
 | [odluke.md](odluke.md) | dnevnik odluka (neke su još prijedlozi) |
-| [sastanci/](sastanci) | zapisnici tjednih sastanaka i [predložak](sastanci/predlozak.md) |
+| [sastanci/](sastanci) | [predložak](sastanci/predlozak.md) zapisnika; zapisnici tjednih sastanaka su u [OSTALO/Zapisnici](../../OSTALO/Zapisnici) (kao na GitLabu) |
 | [arhitektura.md](../sustav/arhitektura.md) | blok-dijagram, tokovi ulaska i izlaska, rad kad podsustav ispadne |
 | [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) | MQTT teme, JSON poruke i pravila (QoS, retained, requestId, UTC) |
 | [zahtjevi.md](../sustav/zahtjevi.md) | funkcionalni i nefunkcionalni zahtjevi s vlasnikom i testom |
