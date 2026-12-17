@@ -7,8 +7,8 @@
   "required": ["requestId", "command"],
   "properties": {
     "requestId": {"type": "string", "minLength": 1, "maxLength": 40},
-    "command": {"enum": ["OPEN", "CLOSE", "RESET"]},
-    "reason": {"type": "string", "description": "AUTHORIZED_ENTRY, AUTHORIZED_EXIT, MANUAL, TEST, ..."},
+    "command": {"enum": ["OPEN", "CLOSE"], "description": "OPEN on an open gate restarts its auto-close timer (keeps it open)"},
+    "reason": {"type": "string", "description": "AUTHORIZED_ENTRY, AUTHORIZED_EXIT, HOLD_OPEN, VEHICLE_PASSED, MANUAL, TEST, ..."},
     "plate": {"type": ["string", "null"]},
     "timestamp": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"}
   }

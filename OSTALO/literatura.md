@@ -6,17 +6,24 @@ spremaju se u `OSTALO/Literatura/` (samo na GitLabu, vidi [materijale od nastavn
 ## Platforme i protokoli
 
 - ThingsBoard CE – dokumentacija: https://thingsboard.io/docs/
-- ThingsBoard – Gateway MQTT API (most edge → ThingsBoard): https://thingsboard.io/docs/reference/gateway-mqtt-api/
+- ThingsBoard – Gateway MQTT API (ESP32 i ALPR kao gateway uređaji): https://thingsboard.io/docs/reference/gateway-mqtt-api/
+- ThingsBoard – MQTT Device API: https://thingsboard.io/docs/reference/mqtt-api/
+- ThingsBoard – RPC (naredbe rampama, `readPlate`): https://thingsboard.io/docs/user-guide/rpc/
+- ThingsBoard – Rule Engine (odluke, sesije, naplata): https://thingsboard.io/docs/user-guide/rule-engine-2-0/overview/
+- ThingsBoard – TBEL (skripte u rule chainu): https://thingsboard.io/docs/user-guide/tbel/
 - ThingsBoard – REST API (mobilna aplikacija): https://thingsboard.io/docs/reference/rest-api/
 - MQTT 3.1.1 specifikacija (OASIS): https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/mqtt-v3.1.1.html
-- Eclipse Mosquitto: https://mosquitto.org/documentation/
+- Eclipse Mosquitto (varijanta A, alat `mosquitto_pub`): https://mosquitto.org/documentation/
 - JSON Schema (komunikacijski ugovor): https://json-schema.org/
 - Docker: https://docs.docker.com/
 
 ## Računalni vid i OCR
 
 - OpenCV – dokumentacija: https://docs.opencv.org/
-- Tesseract OCR: https://tesseract-ocr.github.io/tessdoc/
+- Ultralytics YOLO (detektor pločica): https://docs.ultralytics.com/
+- fast-plate-ocr (čitanje pločica): https://github.com/ankandrew/fast-plate-ocr
+- NVIDIA Jetson Orin Nano – Getting Started: https://developer.nvidia.com/embedded/learn/get-started-jetson-orin-nano-devkit
+- Tesseract OCR (prvi pokus, nije odabran): https://tesseract-ocr.github.io/tessdoc/
 
 ## Mikrokontroleri i senzori
 

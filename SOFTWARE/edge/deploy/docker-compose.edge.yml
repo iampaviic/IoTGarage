@@ -1,7 +1,7 @@
-# Everything that runs on the edge computer (Raspberry Pi or Jetson Nano).
+# Everything that runs on the edge computer (Jetson Orin Nano).
 #
 #   cd SOFTWARE/edge/deploy
-#   # with the USB camera (Raspberry Pi / Jetson):
+#   # with the two USB cameras (Jetson Orin Nano):
 #   docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml up -d --build
 #   # without a camera (laptop, CI): synthetic camera frames
 #   docker compose -f docker-compose.edge.yml up -d --build

@@ -1,7 +1,7 @@
 """Small wrapper around paho-mqtt used by every Python service.
 
 Why a wrapper:
-- works with paho-mqtt 1.x (Jetson / older Pi images) and 2.x
+- works with paho-mqtt 1.x (older distribution packages) and 2.x
 - automatic reconnect with back-off, re-subscribes after reconnect
 - Last Will: garage/system/status/<deviceId> = {"online": false} (retained)
 - optional heartbeat thread on garage/system/heartbeat

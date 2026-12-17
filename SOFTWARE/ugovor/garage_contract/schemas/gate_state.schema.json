@@ -2,17 +2,16 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "gate_state",
   "title": "Gate state / command acknowledgement",
-  "description": "Topic garage/gate/{gate}/state (retained). Published on every state change, on vehicle presence change, as the answer to every command and periodically.",
+  "description": "Topic garage/gate/{gate}/state (retained). Published on every state change, as the answer to every command and periodically. The gate has no vehicle sensor: whether a vehicle is at the gate comes from the camera (garage/alpr/{gate}/presence).",
   "type": "object",
-  "required": ["gate", "state", "vehiclePresent", "requestId", "success", "timestamp"],
+  "required": ["gate", "state", "requestId", "success", "timestamp"],
   "properties": {
     "gate": {"enum": ["ENTRANCE", "EXIT"]},
-    "state": {"enum": ["CLOSED", "OPENING", "OPEN", "CLOSING", "ERROR"]},
-    "vehiclePresent": {"type": "boolean", "description": "IR sensor at the barrier line"},
+    "state": {"enum": ["CLOSED", "OPENING", "OPEN", "CLOSING"]},
     "requestId": {"type": ["string", "null"], "description": "requestId of the command this message answers, otherwise null"},
     "success": {"type": "boolean"},
-    "reason": {"type": ["string", "null"], "description": "why a command failed: VEHICLE_PRESENT, ERROR_STATE, INVALID_COMMAND, DUPLICATE ..."},
-    "source": {"enum": ["MQTT", "BUTTON", "AUTO_CLOSE", "SAFETY", "SERIAL", "BOOT", "PERIODIC", "SENSOR"]},
+    "reason": {"type": ["string", "null"], "description": "INVALID_COMMAND (success=false); DUPLICATE (success=true) for a repeated requestId"},
+    "source": {"enum": ["MQTT", "BUTTON", "AUTO_CLOSE", "TIMER", "SERIAL", "BOOT", "PERIODIC"], "description": "TIMER = end of the opening/closing movement, AUTO_CLOSE = closing because nobody refreshed OPEN in time"},
     "deviceId": {"type": "string"},
     "timestamp": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"}
   }

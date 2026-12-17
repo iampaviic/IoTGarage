@@ -2,6 +2,12 @@
 
 Zaduženi: Toma Burgund (vlasnik) i Lovro Gale (pomoć).
 
+Firmware je napisan za varijantu A (Mosquitto, teme `garage/parking/...`). Odlukom
+[D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b) ESP32 senzora spaja se izravno
+na ThingsBoard kao gateway `esp32-spots`: stanje mjesta `ParkingSpot-0x` šalje na `v1/gateway/telemetry`, a broj
+slobodnih, zauzetih i nepoznatih mjesta kao vlastitu telemetriju ([ugovor 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md)).
+Filtar, LED traka i serijske naredbe ostaju isti; NTP više nije potreban.
+
 ## Što je već napravljeno
 
 | | sadržaj |
@@ -25,20 +31,24 @@ flowchart LR
   V -- da --> MED[medijan zadnjih 5]
   MED --> H{< 10 cm → OCCUPIED<br/>> 12 cm → FREE<br/>između → zadrži}
   H --> C{isto 3× zaredom?}
-  C -- da --> P[promjena stanja → MQTT + LED]
+  C -- da --> P[promjena stanja → MQTT + ledica mjesta]
 ```
 
-Stanje mjesta ide na `garage/parking/spot/P0x/telemetry` (retained) kad se promijeni, svakih 30 s i nakon svakog
-ponovnog spajanja. Oblik poruke je u [komunikacijskom ugovoru](../../PROJEKT/sustav/komunikacijski-ugovor.md#stanje-parkirnog-mjesta).
+Stanje mjesta se šalje kad se promijeni, svakih 30 s i nakon svakog ponovnog spajanja (varijanta A:
+`garage/parking/spot/P0x/telemetry`, retained; varijanta B: `v1/gateway/telemetry` za uređaj `ParkingSpot-0x`).
+
+Iznad mjesta je jedna WS2812B traka (60 LED/m, 39 LED, GPIO25). Svako mjesto ima jednu ledicu na sredini mjesta
+(`SPOT_LED[]` u `config.h`): zelena = slobodno, crvena = zauzeto, plava = senzor ne radi (`UNKNOWN`). Ostale ledice
+su ugašene. Ako se traka zalijepi drukčije, promijeni samo `SPOT_LED[]` (serijski `status` ispiše indekse). Ključevi telemetrije su u [komunikacijskom ugovoru 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md#uređaji-i-telemetrija) (varijanta A: [ugovor 1.1](../../PROJEKT/sustav/komunikacijski-ugovor-v1.md#stanje-parkirnog-mjesta)).
 
 ## Brzi start
 
 1. Instaliraj [VS Code + PlatformIO](https://platformio.org/install/ide?install=vscode).
-2. Kopiraj `firmware/include/secrets.example.h` u `secrets.h` i upiši Wi-Fi i IP edge računala.
+2. Kopiraj `firmware/include/secrets.example.h` u `secrets.h` i upiši Wi-Fi i adresu MQTT-a (varijanta A: IP edge računala; varijanta B: IP laptopa s ThingsBoardom, port 1884, token `esp32-spots`).
 3. Spoji jedan HC-SR04 prema [shemi](../../PROJEKT/maketa/shema-spajanja.md). ECHO ide preko djelitelja 1k/2k!
 4. `pio run -t upload -d firmware`, zatim `pio device monitor -d firmware`.
 5. U serijskom monitoru: `status`, `cal` (sirova mjerenja), `sim 3 1` (simuliraj zauzeto P03), `sim off`.
-6. Na laptopu `python -m garage_contract.monitor` mora prikazati zelene poruke.
+6. Varijanta A: na laptopu `python -m garage_contract.monitor` mora prikazati zelene poruke. Varijanta B: stanje mjesta vidi se na uređaju `ParkingSpot-0x` u ThingsBoardu (*Latest telemetry*).
 
 Unit testovi filtra, bez pločice: `pio test -e native -d firmware`.
 
@@ -73,10 +83,12 @@ python simulator/spot_simulator.py --random 20
 
 - ✅ ESP32 firmware napisan i preveden · ⬜ isprobati na hardveru
 - ✅ shema spajanja (`SOFTWARE/maketa/elektronika`)
-- ✅ MQTT poruke za sva mjesta prema ugovoru, simulator za usporedbu
+- ✅ MQTT poruke za sva mjesta prema ugovoru 1.1 (varijanta A), simulator za usporedbu
+- ⬜ firmware na ThingsBoard: Gateway API (`esp32-spots`), `v1/gateway/connect` za 6 mjesta, telemetrija mjesta i
+  brojeva slobodnih/zauzetih/nepoznatih mjesta, token u `secrets.h`; isto u Python simulatoru
 - ⬜ jedan senzor s djeliteljem i stabilna mjerenja u serijskom monitoru (KT2)
 - ⬜ svih 6 senzora na maketi (s Patrikom i Lovrom), kalibracija, pragovi u `config.h` i `tablica-pragova.md`
-- ⬜ MQTT s pravim brokerom, provjera monitorom, LED traka
+- ⬜ spajanje na ThingsBoard na laptopu, provjera u ThingsBoardu, LED traka (ledica svakog mjesta na sredini mjesta)
 - ⬜ test 20× za svako mjesto (`provjera_20x.py`) i testni zapis
-- ⬜ testovi oporavka: isključi Wi-Fi router ili Mosquitto, ESP32 se mora sam vratiti i ponovno poslati stanja
+- ⬜ testovi oporavka: isključi Wi-Fi router ili ThingsBoard, ESP32 se mora sam vratiti i ponovno poslati stanja
 - ⬜ po potrebi rezervni senzor (IR ili VL53L0X) ako HC-SR04 na nekom mjestu ne radi pouzdano

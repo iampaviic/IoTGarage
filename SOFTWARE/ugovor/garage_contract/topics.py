@@ -1,4 +1,4 @@
-"""MQTT topic names (contract version 1.0).
+"""MQTT topic names (contract version 1.1).
 
 Conventions:
 - spot ids are "P01".."P06" in both topics and payloads
@@ -31,6 +31,8 @@ ALPR_TRIGGER = "garage/alpr/{gate}/trigger"
 ALPR_TRIGGER_ALL = "garage/alpr/+/trigger"
 ALPR_EVENT = "garage/alpr/{gate}/event"
 ALPR_EVENT_ALL = "garage/alpr/+/event"
+ALPR_PRESENCE = "garage/alpr/{gate}/presence"  # retained: camera sees a vehicle in front of the barrier
+ALPR_PRESENCE_ALL = "garage/alpr/+/presence"
 
 # --- access control and sessions (owners: Lukas, Luka, Lovro) -------------
 ACCESS_DECISION = "garage/access/decision"
@@ -47,8 +49,6 @@ SYSTEM_ALERT = "garage/system/alert"
 # --- simulation only (never used by production logic) ----------------------
 SIM_SPOT = "garage/sim/spot/{spot_id}"
 SIM_SPOT_ALL = "garage/sim/spot/+"
-SIM_GATE_PRESENCE = "garage/sim/gate/{gate}/presence"
-SIM_GATE_PRESENCE_ALL = "garage/sim/gate/+/presence"
 SIM_VEHICLE = "garage/sim/vehicle/{gate}"  # retained: plate currently in front of camera
 SIM_VEHICLE_ALL = "garage/sim/vehicle/+"
 
@@ -57,6 +57,7 @@ ALL = "garage/#"
 RETAINED = (
     SPOT_TELEMETRY_ALL,
     GATE_STATE_ALL,
+    ALPR_PRESENCE_ALL,
     GARAGE_SUMMARY,
     DEVICE_STATUS_ALL,
     SIM_VEHICLE_ALL,
@@ -83,16 +84,16 @@ def alpr_event(gate: str) -> str:
     return ALPR_EVENT.format(gate=_gate(gate))
 
 
+def alpr_presence(gate: str) -> str:
+    return ALPR_PRESENCE.format(gate=_gate(gate))
+
+
 def device_status(device_id: str) -> str:
     return DEVICE_STATUS.format(device_id=device_id)
 
 
 def sim_spot(spot_id: str) -> str:
     return SIM_SPOT.format(spot_id=spot_id)
-
-
-def sim_gate_presence(gate: str) -> str:
-    return SIM_GATE_PRESENCE.format(gate=_gate(gate))
 
 
 def sim_vehicle(gate: str) -> str:

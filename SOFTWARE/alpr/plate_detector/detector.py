@@ -1,7 +1,7 @@
 """Licence plate detection: find the plate, correct perspective, crop it.
 
 Classic computer vision (OpenCV only, no neural network) so it runs on the
-Raspberry Pi and Jetson Nano CPU in ~50-150 ms per 1280x720 frame.
+Jetson Orin Nano CPU (or any laptop) in ~50-150 ms per 1280x720 frame.
 
 Pipeline
   1. candidate quads from three independent detectors

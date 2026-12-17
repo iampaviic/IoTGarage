@@ -1,4 +1,4 @@
-# Camera override for the edge computer: maps the USB camera into the edge container.
+# Camera override for the edge computer: maps the two USB cameras (entrance, exit) into the edge container.
 # Kept separate so the base file also starts on machines without /dev/video0 (simulation).
 #   docker compose -f docker-compose.edge.yml -f docker-compose.camera.yml up -d --build
 services:
@@ -6,4 +6,5 @@ services:
     environment:
       ALPR_SOURCE: camera
     devices:
-      - /dev/video0:/dev/video0      # USB camera; add /dev/video2 for a second camera
+      - /dev/video0:/dev/video0      # entrance camera (gates.entrance.camera: "0" in edge.yaml)
+      - /dev/video2:/dev/video2      # exit camera ("2"); remove this line with a single camera

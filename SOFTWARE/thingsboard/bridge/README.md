@@ -1,5 +1,9 @@
 # tb_bridge – Mosquitto → ThingsBoard
 
+> **Varijanta A – ne koristi se u demonstraciji.** U odabranoj varijanti B
+> ([D-014](../../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)) nema Mosquitta: ESP32 i
+> ALPR spajaju se izravno na ThingsBoard, pa bridge nije potreban.
+
 ```bash
 pip install -e SOFTWARE/thingsboard/bridge
 MQTT_HOST=localhost TB_HOST=192.168.1.20 TB_MQTT_PORT=1884 TB_GATEWAY_TOKEN=... python -m tb_bridge

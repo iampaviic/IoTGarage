@@ -12,7 +12,7 @@ Maketu treba izraditi ručno, ali sve što se može nacrtati, izračunati i ispr
 | [nacrt/](nacrt) | tlocrt 1:1 (`tlocrt.svg`), pregled, tablica dimenzija, položaji mjesta za ThingsBoard |
 | [alati/tlocrt.py](alati/tlocrt.py) | generator tlocrta: drugo mjerilo ili broj mjesta jednom naredbom, A4 predložak za lijepljenje |
 | [alati/kamera_kalkulator.py](alati/kamera_kalkulator.py) | zaklanja li rampa pločicu, koliko piksela dobiva OCR, je li kut prestrm, je li kamera u fokusu |
-| [3d/](3d) | 7 parametarskih OpenSCAD dijelova i gotovi STL-ovi (rampe, nosači senzora, most kamere, držač pločice, ...) |
+| [3d/](3d) | 6 parametarskih OpenSCAD dijelova i gotovi STL-ovi (rampe, nosači senzora, most kamere, držač pločice, ...) |
 | [3d/sklop/](3d/sklop) | 3D sklop cijele makete sa senzorima, servima i kamerama; pogled iz kamere, STL i GLB u boji |
 | [elektronika/wireviz/](elektronika/wireviz) | dijagrami ožičenja oba ESP32 čvora s oznakama kabela (SVG) |
 
@@ -47,10 +47,10 @@ python 3d/sklop/izvoz.py --slike                               # slike 3D sklopa
 - ✅ plan položaja senzora i kamera (`nacrt/tlocrt.svg`, `nacrt-makete.md` §2–3)
 - ⬜ s timom odabrati mjerilo autića (preporuka 1:24) i materijal, naručiti komponente, provjeriti minimalni fokus kamere (rizik R-02)
 - ⬜ izraditi bazu prema `nacrt/tlocrt.svg`, most iznad mjesta i kanale za kabele
-- ⬜ isprintati i montirati 3D dijelove, senzore, rampe, IR senzore, most kamere i graničnike
+- ⬜ isprintati i montirati 3D dijelove, senzore, LED traku, rampe, oba mosta kamera i graničnike
 - ⬜ razvod napajanja (sklopka, WAGO, kondenzatori), ožičenje po dijagramima i oznake kabela
 - ⬜ prije spajanja ESP32 multimetrom provjeriti 5 V, masu i napon iza djelitelja (≤ 3,4 V)
 - ⬜ fotografirati svaku fazu (`foto-dnevnik/`) i ažurirati shemu ako se nešto promijeni
 
 Gotovo je kad se maketa uključi bez ručnog premještanja žica, svi senzori su stabilno montirani, a kamera ima
-ponovljiv pogled na vozilo i registraciju.
+ponovljiv pogled na vozilo i registraciju (ulazna i izlazna kamera).

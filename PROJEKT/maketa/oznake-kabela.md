@@ -10,8 +10,6 @@ Iste oznake su u dijagramima `wireviz/*.svg` i u popisu `wireviz/*.bom.tsv`.
 | `S-LED` | ESP32 #1 / razvod → LED traka | crvena 5 V, bijela DIN, crna GND |
 | `S-PWR` | razvod → ESP32 #1 VIN | crvena 5 V, crna GND |
 | `R-UL-SERVO`, `R-IZ-SERVO` | ESP32 #2 / razvod → servo | narančasta signal, crvena 5 V, smeđa GND |
-| `R-UL-IR`, `R-IZ-IR` | ESP32 #2 → FC-51 | crvena 3,3 V, crna GND, žuta OUT |
-| `R-UL-SVJ`, `R-IZ-SVJ` | ESP32 #2 → LED rampe | crvena, zelena, crna GND |
 | `R-UL-TIPKA`, `R-IZ-TIPKA` | ESP32 #2 → tipka | bijela GPIO, crna GND |
 | `R-PWR` | razvod → ESP32 #2 VIN | crvena 5 V, crna GND |
 | `R-ZUJ` | ESP32 #2 → zujalica | crvena, crna |

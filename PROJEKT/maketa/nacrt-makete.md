@@ -17,11 +17,14 @@ Pločice su namjerno veće od mjerila, jer bi stvarna pločica od 520 mm u 1:24 
 - 6 mjesta u nizu uz sjeverni zid. Iznad njih je most (letva ili pjenasti PVC) na ~113 mm visine, na koji se odozgo
   pričvrste nosači HC-SR04 (`3d/nosac_hcsr04.scad`). Senzor gleda prema dolje kroz dvije rupe Ø 17 mm u mostu.
   Do poda praznog mjesta ima ≈ 14 cm, a do krova auta ≈ 6–7 cm, pa je razlika velika i stabilna.
+- Na prednji rub mosta zalijepi LED traku WS2812B (39 ledica, 650 mm). Svako mjesto pali ledicu na svojoj sredini:
+  zelena = slobodno, crvena = zauzeto.
 - Prometnica je 200 mm ispred mjesta.
 - Ulazna i izlazna traka su jedna do druge, a između njih je otok (67 mm) s ESP32 rampi, kabelima i stupovima rampi.
 - Rampe su na istoj crti. Ruka rampe je donjim rubom na 50 mm, a gornjim na 58 mm iznad poda.
-- IR senzori (FC-51) su na crti rampe s druge strane trake, na visini branika (~18 mm, `3d/nosac_ir.scad`). Javljaju
-  da je vozilo stiglo (pokreće ALPR) i da je vozilo ispod rampe (zabrana zatvaranja).
+- Na rampama nema senzora vozila ni svjetla. Da je vozilo stiglo i da je prošlo, javlja kamera: kad vidi pločicu,
+  pokreće se čitanje, a kad je izgubi, rampa se spušta 2 s kasnije (detalji u
+  [arhitekturi](../sustav/arhitektura.md#3-tok-ulaska)). Zato autić treba gurnuti kroz rampu bez zastajanja ispod nje.
 - Zaustavna crta i graničnik kotača (`3d/granicnik.scad`) su 40 mm ispred rampe. Autić uvijek stane na isto mjesto,
   pa kamera uvijek vidi pločicu na istom mjestu, što je najvažnije za pouzdan ALPR.
 
@@ -53,12 +56,17 @@ vidi u 3D sklopu, na pogledu iz ulazne kamere u kojem ruka rampe prolazi iznad p
 
 ![pogled iz ulazne kamere](../../SOFTWARE/maketa/3d/sklop/slike/pogled_kamere_ulaz.png)
 
-Dvije kamere (preporuka): dvije USB kamere (svaka ~15–25 €), svaka na svom mostu (`3d/most_kamere.scad`).
-Jedna premještana kamera (imamo jednu): jedan most kamere koji se premješta između dva položaja. Na bazu zalijepi po
-dva graničnika za noge mosta, da položaj uvijek bude isti. U `edge.yaml` obje rampe tada koriste istu kameru.
+Potrebne su dvije USB kamere (svaka ~15–25 €), svaka na svom mostu (`3d/most_kamere.scad`), jer kamera osim
+čitanja pločice javlja i da je vozilo pred rampom. Dok imamo samo jednu, most kamere se premješta između dva
+položaja (na bazu zalijepi po dva graničnika za noge mosta, da položaj uvijek bude isti). U konfiguraciji ALPR-a
+obje rampe tada koriste istu kameru, a rampa na kojoj kamera nije ne javlja dolazak; na njoj se vozilo pušta tipkom
+ili s dashboarda.
+
+Kamera ne smije vidjeti pločice parkiranih autića ni susjedne trake, jer bi ih prijavila kao vozilo pred rampom.
+Ako ih vidi, suzi joj područje interesa (ROI u konfiguraciji ALPR-a).
 
 > ⚠️ Prvi tjedan: provjeriti minimalnu udaljenost fokusa kamere, jer su jeftine kamere s fiksnim fokusom mutne ispod
-> ~30 cm. Snimi pločicu na 20, 25 i 30 cm (`SOFTWARE/alpr/tools/capture_dataset.py`) i odaberi. Ako je mutno,
+> ~30 cm. Snimi pločicu na 20, 25 i 30 cm (`SAVE_CROPS=1` u `SOFTWARE/alpr`) i odaberi. Ako je mutno,
 > povećaj udaljenost (`--cam-behind`) ili uzmi kameru s autofokusom (npr. Logitech C920).
 
 Osvjetljenje: LED traka s difuzorom (papir za pečenje) iznad zone kamere, bez izravnog svjetla u objektiv. Pločice
@@ -77,8 +85,8 @@ za lijepljenje, 10 mm preklopa).
 1. Baza izrezana, tlocrt prenesen (predložak ili mjerenje iz `dimenzije.md`)
 2. Kanali za kabele ispod/uz rub baze (`3d/kabelski_kanal.scad`), rupe za prolaz kabela
 3. Most iznad mjesta + nosači HC-SR04 (bez elektronike); provjeri da autić prolazi ispod
-4. Stupovi i ruke rampi (`3d/rampa_sg90.scad`), IR nosači, graničnici kotača
-5. Most(ovi) kamere; kadar provjeri kamerom prije lijepljenja
+4. Stupovi i ruke rampi (`3d/rampa_sg90.scad`), graničnici kotača, LED traka na mostu mjesta
+5. Mostovi kamera; kadar provjeri kamerom prije lijepljenja
 6. Napajanje: razvodna pločica 5 V / GND, kondenzator, sklopka
 7. Ožičenje po shemi, oznake kabela, provjera multimetrom (bez ESP32!)
 8. ESP32 spojeni, prvi test (Toma i Luka)

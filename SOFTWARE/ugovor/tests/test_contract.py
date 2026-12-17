@@ -65,6 +65,7 @@ def test_manual_open_gate_requires_gate():
     ("garage/gate/exit/state", "gate_state"),
     ("garage/alpr/exit/event", "alpr_event"),
     ("garage/alpr/entrance/trigger", "alpr_trigger"),
+    ("garage/alpr/exit/presence", "vehicle_presence"),
     ("garage/system/status/esp32-gates", "device_status"),
     ("garage/summary", "garage_summary"),
     ("garage/something/else", None),

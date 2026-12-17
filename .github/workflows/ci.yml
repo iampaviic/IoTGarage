@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - python: "3.8"          # oldest Python we support on the Jetson Nano
+          - python: "3.8"          # oldest Python we support on the edge computer
             os: ubuntu-24.04       # setup-python has no 3.8 build for newer Ubuntu
           - python: "3.12"
             os: ubuntu-latest

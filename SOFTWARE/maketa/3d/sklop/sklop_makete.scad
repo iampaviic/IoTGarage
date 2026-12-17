@@ -7,15 +7,15 @@
 //   openscad sklop_makete.scad                          # interactive preview (F5)
 //   python izvoz.py                                     # PNG views + STL + coloured GLB (see README.md)
 //
-// Scene: a car waits at the entrance (barrier closed, red LED), a car leaves through the open exit barrier
-// (green LED), two cars are parked on P02 and P05 (red spot LEDs).
+// Scene: a car waits at the entrance (barrier closed), a car leaves through the open exit barrier, two cars are
+// parked on P02 and P05 (their LEDs on the strip are red, the others green). No sensor and no lights at the
+// barriers: the cameras see the vehicles.
 
 include <komponente.scad>
 demo = false;
 use <../rampa_sg90.scad>
 use <../most_kamere.scad>
 use <../nosac_hcsr04.scad>
-use <../nosac_ir.scad>
 use <../drzac_tablice.scad>
 use <../granicnik.scad>
 
@@ -54,6 +54,8 @@ X_out = lx + lane_w + island + lane_w / 2; // exit lane centre
 echo(str("baza ", W, " x ", H, " mm, mjesto ", spot_w, " x ", spot_d, ", rampa Y=", Y_bar));
 
 function spot_x(i) = x0 + (i - 0.5) * spot_w;   // centre of spot i (1-based)
+led_count = ceil(spots * spot_w / led_pitch);    // LED strip over all spots (6 x 108 mm -> 39 LEDs)
+function spot_led(i) = floor((i - 0.5) * spot_w / led_pitch);   // LED in the middle of spot i (0-based index)
 
 // ------------------------------------------------------------------ base, floor markings, walls
 module floor_and_base() {
@@ -105,15 +107,16 @@ module sensor_bridge() {
     for (i = [1:spots]) translate([spot_x(i), Y_spot_c, bridge_z + t]) {
         dio("pla") nosac_hcsr04();
         translate([0, 0, 3 + 0.1]) hc_sr04();
-        // spot state LED on the front edge of the bridge, looking at the aisle
-        translate([0, -bw / 2, -t / 2]) rotate([0, 0, 180])
-            led_ws2812(len(search(i, occupied)) > 0 ? "led_crvena" : "led_zelena");
     }
+    // LED strip on the front edge of the bridge, looking at the aisle, starting at the west edge of P01:
+    // every spot lights the LED in its middle (SPOT_LED in the sensor firmware config.h)
+    translate([x0, Y_spot_c - bw / 2, bridge_z + t / 2])
+        led_traka(led_count, [for (i = [1:spots]) [spot_led(i), len(search(i, occupied)) > 0 ? "led_crvena" : "led_zelena"]]);
     // sensor node ESP32 (floor plan: aisle, north-east corner)
     translate([W - m - 30, Y_spots0 - 6 - 14, 0]) esp32_devkit();
 }
 
-// ------------------------------------------------------------------ barriers, IR sensors, island electronics
+// ------------------------------------------------------------------ barriers and island electronics
 module barrier(arm_dir, open) {
     // post rotated so the servo's long axis runs along the lane; the arm swings horizontally
     rotate([0, 0, 90]) {
@@ -137,19 +140,8 @@ module gates() {
     post_foot = 12.4 + 4 + 16;                                   // post_w + foot (rampa_sg90.scad)
     xe = X_isl + post_foot / 2 + 0.6;                            // entrance post on the island, west half
     xx = X_isl + island - post_foot / 2 - 0.6;                   // exit post, east half
-    translate([xe, Y_bar, 0]) {
-        barrier(arm_dir = 180, open = false);                   // arm points west across the entrance lane
-        translate([-8.2, -6, 30]) rotate([0, 0, 90]) led5("led_crvena");
-        translate([-8.2, 6, 30]) rotate([0, 0, 90]) led5("crna");
-    }
-    translate([xx, Y_bar, 0]) {
-        barrier(arm_dir = 0, open = exit_open);
-        translate([8.2, -6, 30]) rotate([0, 0, -90]) led5(exit_open ? "crna" : "led_crvena");
-        translate([8.2, 6, 30]) rotate([0, 0, -90]) led5(exit_open ? "led_zelena" : "crna");
-    }
-    // IR sensors at the barrier line, on the side opposite the post, looking across the lane
-    translate([lx + 12, Y_bar, 0]) { dio("pla") nosac_ir(); fc51(); }
-    translate([lx + lanes_w - 12, Y_bar, 0]) rotate([0, 0, 180]) { dio("pla") nosac_ir(); fc51(); }
+    translate([xe, Y_bar, 0]) barrier(arm_dir = 180, open = false);   // arm points west across the entrance lane
+    translate([xx, Y_bar, 0]) barrier(arm_dir = 0, open = exit_open);
     // gate node ESP32 + manual buttons on the island, south of the posts
     translate([X_isl + island / 2, Y_bar - 95, 0]) rotate([0, 0, 90]) esp32_devkit();
     translate([X_isl + 18, Y_bar - 140, 0]) tipkalo("crvena");
@@ -203,7 +195,7 @@ module cameras() {
 
 // ------------------------------------------------------------------ edge computer and power (outside corners)
 module electronics() {
-    translate([W - m - 95, m + 10, 0]) raspberry_pi();
+    translate([W - m - 110, m + 10, 0]) jetson_orin_nano();
     translate([m + 5, m + 10, 0]) napajanje();
 }
 

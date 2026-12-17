@@ -109,9 +109,6 @@ def svg(L: dict) -> str:
         o.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#fff" stroke-width="3"/>' % (
             x + 10, stop_y, x + w - 10, stop_y))
         o.append('<text x="%.1f" y="%.1f" font-size="6" fill="#000">zaustavna crta</text>' % (x + 12, stop_y - 3 if side == -1 else stop_y + 9))
-        # IR sensor at the barrier line, opposite to the post
-        ir_x = x + 2 if key == "entrance_lane" else x + w - 12
-        o.append('<rect x="%.1f" y="%.1f" width="10" height="6" fill="#ff8f00"/>' % (ir_x, yb - 3))
     for key, label in (("cam_entrance", "kamera ULAZ (most 130 mm)"), ("cam_exit", "kamera IZLAZ (most 130 mm)")):
         cx, cy = L[key]
         o.append('<circle cx="%.1f" cy="%.1f" r="9" fill="#6a1b9a"/>' % (cx, cy))

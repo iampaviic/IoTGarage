@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #define DEVICE_ID  "esp32-spots"
 
 // ---------------------------------------------------------------- spots
@@ -43,8 +43,14 @@ static const SpotPins SPOTS[SPOT_COUNT] = {
 #define HEARTBEAT_MS           30000  // republish all spots + heartbeat
 #define RECONNECT_MS           5000
 
-// ---------------------------------------------------------------- LEDs (optional)
-// One WS2812B LED per spot on a single data pin: green free, red occupied, blue unknown.
+// ---------------------------------------------------------------- LED strip
+// One WS2812B strip (60 LED/m) along the front edge of the sensor bridge, starting at the left
+// edge of P01, on a single data pin. Each spot lights ONE LED of the strip, the one in the middle
+// of the spot: green free, red occupied, blue unknown (sensor fault). All other LEDs stay off.
 #define USE_LED_STRIP          1
 #define LED_STRIP_PIN          25
+#define LED_COUNT              39     // 6 spots x 108 mm = 648 mm of strip at 16.7 mm per LED
 #define LED_BRIGHTNESS         40     // 0-255, keep low: the 5 V supply is shared with the sensors
+// index in the strip of each spot's LED (P01..P06): middle of the spot = (i + 0.5) * 108 mm / 16.7 mm.
+// Count on the mounted strip and correct if it starts somewhere else.
+static const uint8_t SPOT_LED[SPOT_COUNT] = {3, 9, 16, 22, 29, 35};

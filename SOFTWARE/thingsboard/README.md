@@ -1,10 +1,15 @@
-# ThingsBoard: digitalni blizanac i dashboardi
+# ThingsBoard: odluke, digitalni blizanac i dashboardi
 
-Zaduženi: Anja (vlasnica: instalacija, provisioning, bridge, nadzorni dashboard, alarmi i obavijesti) i Leo
+Zaduženi: Anja (vlasnica: instalacija, provisioning, rule chain, nadzorni dashboard, alarmi i obavijesti) i Leo
 Hreljanović (analitički dashboard i pristup podacima za [mobilnu aplikaciju](../mobilna-aplikacija), koja podatke
-čita preko ThingsBoard REST API-ja).
+čita preko ThingsBoard REST API-ja). Na rule chainu pomažu **[PRIJEDLOG]** Luka (pravila odluke), Lovro (sesije i
+naplata) i Lukas (RPC `readPlate` prema ALPR-u).
 
-ThingsBoard je digitalni blizanac, nadzor i analitika i nikad nije jedina komponenta potrebna za otvaranje rampe.
+Odabrana je varijanta B ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)):
+ThingsBoard na laptopu donosi sve odluke o ulasku i izlasku, vodi parkirne sesije i naplatu te šalje RPC rampama.
+Oba ESP32 i ALPR spajaju se izravno na njegov MQTT (port 1884) kao gateway uređaji. Bez ThingsBoarda rampe rade
+samo tipkom. Ključevi i RPC metode: [komunikacijski ugovor 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md);
+tokovi: [arhitektura](../../PROJEKT/sustav/arhitektura.md).
 
 ## Što je već napravljeno (isprobano na ThingsBoard CE 4.2.1)
 
@@ -12,15 +17,14 @@ ThingsBoard je digitalni blizanac, nadzor i analitika i nikad nije jedina kompon
 |---|---|
 | [docker-compose.yml](docker-compose.yml) | ThingsBoard CE i PostgreSQL u jednom kontejneru, podaci u imenovanim volumenima (preživljavaju restart) |
 | [provision/provision.py](provision/provision.py) | jednom naredbom napravi sve: profile uređaja s pravilima alarma, uređaje, asset "Garage" s relacijama, atribute, uvoz dashboarda; smije se pokretati više puta |
-| [bridge/](bridge) | most Mosquitto → ThingsBoard (Gateway MQTT API) s lokalnim međuspremnikom; RPC gumbi s dashboarda postaju ručne radnje |
+| [bridge/](bridge) | varijanta A: most Mosquitto → ThingsBoard s lokalnim međuspremnikom; u varijanti B se ne koristi |
 | [dashboards/](dashboards) | 2 dashboarda (JSON) i generator `build_dashboards.py` |
 | [tools/seed_history.py](tools/seed_history.py) | fiktivna povijest za razvoj analitike (`--clear` prije prave demonstracije!) |
 | [entiteti-i-alarmi.md](../../PROJEKT/sustav/entiteti-i-alarmi.md) | popis uređaja, telemetrijskih ključeva i pravila alarma |
 | [tests/](tests) | testovi mapiranja, međuspremnika i RPC-a |
 
-ThingsBoard CE nema generičku "MQTT Integration" (ona postoji samo u PE/Cloud izdanju), pa se bridge spaja kao
-gateway uređaj `Garage-Edge` s jednom vezom za sve uređaje ([odluka D-001](../../PROJEKT/upravljanje/odluke.md)).
-Mapiranje tema na uređaje je u [bridge/tb_bridge/mapping.py](bridge/tb_bridge/mapping.py).
+`provision.py` i dashboardi napravljeni su za varijantu A, u kojoj podatke šalje bridge kao gateway `Garage-Edge`.
+Za varijantu B treba ih doraditi (zadaci dolje); imena podređenih uređaja ostaju ista.
 
 ### Glavni dashboard "Garaža – nadzor"
 ![nadzor](../../PROJEKT/slike/dashboard-nadzor.jpg)
@@ -30,12 +34,9 @@ Mapiranje tema na uređaje je u [bridge/tb_bridge/mapping.py](bridge/tb_bridge/m
 
 ## Pokretanje
 
-Instalacija i provisioning su u [INSTALL.md §4](../INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram). Bridge
-na edge računalu pokreće Docker; na laptopu ga pokreneš s `python -m tb_bridge` (varijable `TB_HOST`,
-`TB_MQTT_PORT=1884`, `TB_GATEWAY_TOKEN`, `MQTT_HOST`).
-
-ThingsBoardov MQTT port je preusmjeren s 1883 na 1884, jer 1883 koristi Mosquitto. Za demonstraciju promijeni
-lozinku tenanta, pokreni `provision.py --token <tajni-token>` i isti token stavi u `TB_GATEWAY_TOKEN` bridgea.
+Instalacija i provisioning su u [INSTALL.md §4](../INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram).
+ThingsBoardov MQTT je na portu 1884 (mapiranje u `docker-compose.yml`); na njega se spajaju ESP32 i ALPR s tokenima
+gateway uređaja `esp32-spots`, `esp32-gates` i `alpr-service`. Za demonstraciju promijeni lozinku tenanta.
 
 ## Alarmi i obavijesti
 
@@ -53,9 +54,18 @@ ThingsBoard CE već ima uključeno pravilo *New alarm*, koje šalje obavijest u 
 ## Zadaci
 
 - ✅ ThingsBoard instanca (compose), uređaji i asseti (`provision.py`), dva dashboarda, 7 pravila alarma
-- ✅ izvoz dashboarda u `dashboards/*.json`; rule chain je zadani (Root), izvesti ga ako ga mijenjaš
-- ⬜ pokrenuti ThingsBoard i `provision.py` na laptopu ili poslužitelju koji ide na demonstraciju
-- ⬜ bridge na edge računalu s IP-om ThingsBoarda (`SOFTWARE/edge/deploy` ga već pokreće)
+- ✅ izvoz dashboarda u `dashboards/*.json`
+- ⬜ `provision.py` za varijantu B: gateway uređaji `esp32-spots`, `esp32-gates`, `alpr-service` (oznaka *Is gateway*),
+  atributi asseta `Garage` (`policy`, `allowlist`, `acceptThreshold`, `pricingProfile`, `activeSessions`), bez `Garage-Edge`
+- ⬜ rule chain (TBEL): `ARRIVED` → RPC `readPlate` → odluka (prag, format, slobodna mjesta, `ALREADY_INSIDE`,
+  allow-lista) → sesija → RPC `open`; `PRESENT` → `open` (`HOLD_OPEN`); `LEFT` → `close`; izlaz s trajanjem i cijenom;
+  presretanje `approve`/`deny`; alarmi `ackTimeout`, `alprFailing`, `manualRequired`, `full`
+- ⬜ sve izmjene `activeSessions` kroz asset `Garage` i red sa slijednom obradom (rizik R-22)
+- ⬜ izvesti rule chain kao JSON u `rule-chains/` nakon svake promjene i dodati ga u `provision.py`
+- ⬜ skripta koja kroz MQTT s tokenima pušta slučajeve iz testova `edge/tests/test_decisions.py` i
+  `baza/tests/test_sessions.py` i provjerava odluke i cijene (rizik R-20)
+- ⬜ dashboarde prebaciti s uređaja `Garage-Edge` na asset `Garage`; gumbi šalju RPC `approve`/`deny`/`open`/`close` rampama
+- ⬜ pokrenuti ThingsBoard i `provision.py` na laptopu koji ide na demonstraciju
 - ⬜ prilagoditi dashboarde (boje, raspored, mobilni prikaz) i izvesti promjene (*Export dashboard*) u `dashboards/*.json`
 - ⬜ obavijest e-mailom ili webhookom (opcionalno)
 - ⬜ provjera: promjena mjesta vidljiva za manje od 3 s, a nakon `docker compose restart` ništa ne nestaje (TC-T06)

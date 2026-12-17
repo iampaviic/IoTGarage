@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native install on the edge computer (Raspberry Pi OS Bookworm / Ubuntu 20.04+ / Jetson with Python >= 3.8).
+# Native install on the edge computer (Jetson Orin Nano with JetPack 6, or any Ubuntu 20.04+ with Python >= 3.8).
 #   git clone <repo> ~/IoTGarage && cd ~/IoTGarage && bash SOFTWARE/edge/deploy/install_native.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."   # the SOFTWARE directory

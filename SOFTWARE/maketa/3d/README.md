@@ -8,8 +8,7 @@ CI provjerava da se svaki dio može izrenderirati.
 |---|---|---|---|
 | ![](slike/rampa_sg90.png) | `rampa_sg90.scad` | 2 | stup za SG90 + ruka rampe s utorom za servo nastavak; `part = "post" / "arm"` |
 | ![](slike/nosac_hcsr04.png) | `nosac_hcsr04.scad` | 6 | nosač HC-SR04 stoji na mostu, senzor gleda prema dolje kroz dvije rupe Ø 17 mm u mostu |
-| | `nosac_ir.scad` | 2 | FC-51 okomito na crti rampe, LED-ice na visini branika |
-| ![](slike/most_kamere.png) | `most_kamere.scad` | 1–2 | most iznad trake (2 noge + prečka s blokom šarnira) + nagibna pločica za kameru (0–40°, M3 vijak kao os) |
+| ![](slike/most_kamere.png) | `most_kamere.scad` | 2 | most iznad trake (2 noge + prečka s blokom šarnira) + nagibna pločica za kameru (0–40°, M3 vijak kao os) |
 | ![](slike/drzac_tablice.png) | `drzac_tablice.scad` | 6 | okvir za tiskanu pločicu 60 × 12,7 mm, lijepi se na autić |
 | | `granicnik.scad` | 2 | graničnik kotača = ponovljiv položaj vozila ispred kamere |
 | | `kabelski_kanal.scad` | po potrebi | kanal 14 × 9 mm s poklopcem |

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "alpr_trigger",
   "title": "Request a plate reading",
-  "description": "Topic garage/alpr/{gate}/trigger. Sent by access control when a vehicle stops at a gate (or for a retry).",
+  "description": "Topic garage/alpr/{gate}/trigger. Sent by access control when the camera reports a vehicle at a gate (garage/alpr/{gate}/presence) or for a retry.",
   "type": "object",
   "required": ["requestId", "reason", "timestamp"],
   "properties": {

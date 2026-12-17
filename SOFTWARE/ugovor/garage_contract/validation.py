@@ -24,6 +24,7 @@ TOPIC_TYPES = (
     (topics.GATE_STATE_ALL, "gate_state"),
     (topics.ALPR_TRIGGER_ALL, "alpr_trigger"),
     (topics.ALPR_EVENT_ALL, "alpr_event"),
+    (topics.ALPR_PRESENCE_ALL, "vehicle_presence"),
     (topics.ACCESS_DECISION, "access_decision"),
     (topics.ACCESS_MANUAL, "access_manual"),
     (topics.SESSION_EVENT, "session_event"),
@@ -32,7 +33,6 @@ TOPIC_TYPES = (
     (topics.DEVICE_STATUS_ALL, "device_status"),
     (topics.SYSTEM_ALERT, "system_alert"),
     (topics.SIM_SPOT_ALL, "sim_spot"),
-    (topics.SIM_GATE_PRESENCE_ALL, "sim_gate_presence"),
     (topics.SIM_VEHICLE_ALL, "sim_vehicle"),
 )
 

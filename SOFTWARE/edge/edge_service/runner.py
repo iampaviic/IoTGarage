@@ -2,7 +2,7 @@
 
     python -m edge_service --config edge.yaml all       # access control + ALPR in one process
     python -m edge_service --config edge.yaml access    # only access control
-    python -m edge_service --config edge.yaml alpr      # only ALPR (e.g. on the Jetson next to the camera)
+    python -m edge_service --config edge.yaml alpr      # only ALPR (cameras, vehicle presence, reading)
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from garage_contract.mqtt import MqttConnection
 from parking_sessions import PricingPolicy, SessionStore
 
 from edge_service.access_control import AccessController
-from edge_service.alpr_service import AlprService, CameraSource, ImageFolderSource, SimCameraSource
+from edge_service.alpr_service import AlprService, CameraSource, ImageFolderSource, PresenceWatcher, SimCameraSource
 from edge_service.config import EdgeConfig
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,7 @@ def build_access(cfg: EdgeConfig) -> tuple:
     loop = EventLoop(tick=ctrl.tick)
     conn.subscribe(topics.SPOT_TELEMETRY_ALL, loop.wrap(ctrl.on_spot))
     conn.subscribe(topics.GATE_STATE_ALL, loop.wrap(ctrl.on_gate_state))
+    conn.subscribe(topics.ALPR_PRESENCE_ALL, loop.wrap(ctrl.on_presence))
     conn.subscribe(topics.ALPR_EVENT_ALL, loop.wrap(ctrl.on_alpr_event))
     conn.subscribe(topics.ACCESS_MANUAL, loop.wrap(ctrl.on_manual))
     conn.subscribe(topics.DEVICE_STATUS_ALL, loop.wrap(ctrl.on_device_status))
@@ -84,17 +85,23 @@ def build_alpr(cfg: EdgeConfig) -> tuple:
         source = ImageFolderSource(cfg.alpr.images_dir)
     else:
         source = CameraSource(cfg)
-    service = AlprService(cfg, source, lambda t, p, r=False: conn.publish_json(t, p, retain=r))
+    publish = lambda t, p, r=False: conn.publish_json(t, p, retain=r)  # noqa: E731
+    service = AlprService(cfg, source, publish)
     # ALPR work is slow (~0.5-2 s): run it on its own thread, never on the MQTT thread
     loop = EventLoop()
     conn.subscribe(topics.ALPR_TRIGGER_ALL, loop.wrap(service.on_trigger))
-    return conn, service, loop, source
+    # photos from a folder are no live lane: there triggers come from a tool (monitor --pub ...)
+    watcher = None
+    if cfg.alpr.presence.enabled and cfg.alpr.source != "images":
+        watcher = PresenceWatcher(cfg, source, publish)
+    return conn, service, loop, source, watcher
 
 
 def run(cfg: EdgeConfig, parts: List[str]) -> None:
     conns: List[MqttConnection] = []
     loops: List[EventLoop] = []
     sources = []
+    watchers: List[PresenceWatcher] = []
     if "access" in parts:
         conn, ctrl, loop = build_access(cfg)
         conns.append(conn)
@@ -102,23 +109,27 @@ def run(cfg: EdgeConfig, parts: List[str]) -> None:
         log.info("access control: %d spots, policy=%s, pricing=%s, db=%s",
                  len(ctrl.spots), cfg.access.policy, cfg.pricing, cfg.database)
     if "alpr" in parts:
-        conn, service, loop, source = build_alpr(cfg)
+        conn, service, loop, source, watcher = build_alpr(cfg)
         conns.append(conn)
         loops.append(loop)
         sources.append(source)
-        log.info("ALPR: source=%s, gates=%s, engines=%s", cfg.alpr.source, list(cfg.alpr.gates),
-                 service.reader.engine_names)
+        if watcher is not None:
+            watchers.append(watcher)
+        log.info("ALPR: source=%s, gates=%s, engines=%s, vehicle presence: %s", cfg.alpr.source,
+                 list(cfg.alpr.gates), service.reader.engine_names,
+                 ", ".join(watcher.gates) if watcher is not None else "off")
         removed = service.purge_crops()
         if removed:
             log.info("privacy: deleted %d old plate crops", removed)
 
     for c in conns:
         c.start()
+    stop = threading.Event()
     threads = [threading.Thread(target=lp.run, daemon=True) for lp in loops]
+    threads += [threading.Thread(target=w.run, args=(stop,), name="presence", daemon=True) for w in watchers]
     for t in threads:
         t.start()
 
-    stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *a: stop.set())
     signal.signal(signal.SIGTERM, lambda *a: stop.set())
     if "access" in parts:

@@ -1,113 +1,135 @@
-# Komunikacijski ugovor (verzija 1.0)
+# Komunikacijski ugovor (verzija 2.0, ThingsBoard)
 
-Strojno provjerljiva verzija ovog dokumenta su JSON sheme u
-[`SOFTWARE/ugovor/garage_contract/schemas/`](../../SOFTWARE/ugovor/garage_contract/schemas) i primjeri u
-[`SOFTWARE/ugovor/examples/`](../../SOFTWARE/ugovor/examples). Python servisi ih uvoze iz paketa `garage_contract`,
-a testovi (i CI) provjeravaju svaku poruku. Ako se dokument i sheme razlikuju, vrijede sheme.
+Ugovor odabrane arhitekture ([varijanta B](arhitektura.md), [D-014](../upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)):
+ESP32 i ALPR razgovaraju izravno s ThingsBoardom, a odluke donosi rule chain. Ugovor varijante A (Mosquitto,
+teme `garage/...`, paket `garage_contract`) je [komunikacijski-ugovor-v1.md](komunikacijski-ugovor-v1.md).
+
+**[PRIJEDLOG]** Imena ključeva, RPC metoda i razloga u ovom dokumentu treba potvrditi (Patrik, Anja, Luka, Toma,
+Lukas) i isprobati na ThingsBoardu CE 4.2.1 prije izmjene firmwarea. JSON sheme za verziju 2.0 još ne postoje;
+sheme u `SOFTWARE/ugovor` vrijede samo za verziju 1.1.
 
 ## Opća pravila
 
 | pravilo | vrijednost |
 |---|---|
-| protokol | MQTT 3.1.1, broker Mosquitto na edge računalu, port 1883 |
+| protokol | MQTT 3.1.1 na ugrađeni MQTT transport ThingsBoarda na laptopu; port 1884 (mapiranje u `SOFTWARE/thingsboard/docker-compose.yml`) |
+| prijava | korisničko ime = *access token* uređaja; token je u `secrets.h` (ESP32) ili konfiguraciji ALPR-a, nikad u repozitoriju |
+| gatewayi | tri fizička klijenta spajaju se kao *gateway* uređaji: `esp32-spots`, `esp32-gates`, `alpr-service`; svaki šalje podatke za svoje podređene uređaje ([Gateway MQTT API](https://thingsboard.io/docs/reference/gateway-mqtt-api/)) |
 | format | JSON objekt, UTF-8, ključevi `camelCase` |
-| QoS | 1 za sve poruke |
-| retained | samo **stanja**: mjesta, rampe, sažetak, online status. **Naredbe i događaji nikad.** |
-| vrijeme | `timestamp` u UTC ISO 8601 sa `Z` (`2026-10-19T08:31:12Z`). ESP32 bez NTP-a šalje `null`, primatelj tada koristi vrijeme primitka |
-| identifikatori | mjesta `P01`–`P06` (u temi i u poruci), rampe `entrance`/`exit` u temi, `ENTRANCE`/`EXIT` u poruci |
-| registracije | uvijek normalizirane: velika slova, bez razmaka i crtica (`ZG1234AB`) |
-| naredbe | svaka ima `requestId`; odgovor nosi isti `requestId`; ponovljeni `requestId` se ne izvršava dvaput |
-| online status | Last Will na `garage/system/status/<deviceId>` = `{"deviceId": "...", "online": false}` (retained) |
-| heartbeat | svaki uređaj/servis svakih 30 s na `garage/system/heartbeat` |
+| QoS | 1 |
+| vrijeme | ESP32 ne šalje vrijeme; ThingsBoard bilježi vrijeme primitka. ALPR smije slati `ts` (ms od 1970., UTC) |
+| registracije | velika slova, bez razmaka i crtica, samo ASCII (`CK4323T`, ne `ČK4323T`); dijakritike samo za prikaz |
+| dostupnost | ThingsBoard prati aktivnost uređaja (atribut `active`, *inactivity timeout*); svaki gateway šalje vlastitu telemetriju barem svakih 30 s |
+| RPC | dvosmjerni (*two-way*); ThingsBoard dodjeljuje `id`, odgovor nosi isti `id`; rampa odgovara u 3 s, ALPR u 10 s |
 
-## Teme
+## MQTT teme
 
-| tema | smjer | retained | shema | opis |
-|---|---|---|---|---|
-| `garage/parking/spot/{P01}/telemetry` | ESP32 senzora → svi | da | `spot_telemetry` | stanje mjesta: na promjenu, svakih 30 s, nakon spajanja |
-| `garage/gate/{entrance\|exit}/command` | access control → ESP32 rampi | ne | `gate_command` | `OPEN`, `CLOSE`, `RESET` |
-| `garage/gate/{entrance\|exit}/state` | ESP32 rampi → svi | da | `gate_state` | stanje, prisutnost vozila, potvrda naredbe (`requestId`, `success`) |
-| `garage/alpr/{gate}/trigger` | access control → ALPR | ne | `alpr_trigger` | "očitaj registraciju" (`VEHICLE_DETECTED`, `RETRY`, `MANUAL`) |
-| `garage/alpr/{gate}/event` | ALPR → access control | ne | `alpr_event` | rezultat čitanja s pouzdanošću |
-| `garage/access/decision` | access control → svi | ne | `access_decision` | `GRANTED`, `DENIED`, `RETRY`, `MANUAL_REQUIRED` + razlog |
-| `garage/access/manual` | dashboard/CLI → access control | ne | `access_manual` | ručna radnja operatera (uvijek se bilježi) |
-| `garage/session/event` | access control → svi | ne | `session_event` | `SESSION_OPENED` / `SESSION_CLOSED` (trajanje, cijena) |
-| `garage/summary` | access control → svi | da | `garage_summary` | broj slobodnih/zauzetih/nepoznatih mjesta, popunjenost |
-| `garage/system/heartbeat` | svi → svi | ne | `heartbeat` | živ sam, uptime, RSSI, verzija |
-| `garage/system/status/{deviceId}` | svi (LWT) → svi | da | `device_status` | online / offline |
-| `garage/system/alert` | edge → svi | ne | `system_alert` | podigni/ugasi upozorenje (`GATE_NO_ACK`, `ALPR_REPEATED_FAILURE`, ...) |
-| `garage/sim/spot/{P01}` | samo simulacija | ne | `sim_spot` | prisili stanje mjesta (simulator i firmware senzora) |
-| `garage/sim/gate/{gate}/presence` | samo simulacija | ne | `sim_gate_presence` | simulirano vozilo na crti rampe |
-| `garage/sim/vehicle/{gate}` | samo simulacija | da | `sim_vehicle` | koja pločica je ispred simulirane kamere |
+| tema | smjer | tko | sadržaj |
+|---|---|---|---|
+| `v1/gateway/connect` | gateway → TB | svi gatewayi | `{"device": "EntranceGate"}` za svaki podređeni uređaj nakon spajanja |
+| `v1/gateway/telemetry` | gateway → TB | svi gatewayi | telemetrija podređenih uređaja |
+| `v1/gateway/rpc` | oba smjera | `esp32-gates`, `alpr-service` | RPC zahtjevi podređenim uređajima i odgovori |
+| `v1/devices/me/telemetry` | gateway → TB | svi gatewayi | vlastita telemetrija gatewaya (zdravlje, sažetak) |
 
-## Primjeri
-
-### Stanje parkirnog mjesta
 ```json
-{"spotId": "P01", "state": "OCCUPIED", "occupied": true, "distanceCm": 6.4, "sensorStatus": "OK",
- "deviceId": "esp32-spots", "uptimeMs": 512345, "timestamp": "2026-10-19T08:30:00Z"}
-```
-`state` je `FREE | OCCUPIED | UNKNOWN`; za `UNKNOWN` je `occupied: null`. `sensorStatus`: `OK`, `TIMEOUT`,
-`OUT_OF_RANGE`, `UNSTABLE`, `SIMULATED`, `OFFLINE` (zadnje postavlja edge kad uređaj nestane).
-
-### ALPR događaj
-```json
-{"requestId": "trg-entrance-7f3a9c", "cameraId": "entrance-camera", "direction": "ENTRY", "status": "OK",
- "plate": "ZG1234AB", "rawText": "ZG 1234-AB", "detectionConfidence": 0.94, "ocrConfidence": 0.89,
- "accepted": true, "processingMs": 412, "consecutiveFailures": 0, "timestamp": "2026-10-19T08:31:12Z"}
-```
-
-### Naredba rampi i odgovor
-```json
-{"requestId": "req-1024", "command": "OPEN", "reason": "AUTHORIZED_ENTRY", "plate": "ZG1234AB",
- "timestamp": "2026-10-19T08:31:13Z"}
+{"ParkingSpot-01": [{"state": "OCCUPIED", "stateCode": 1, "occupied": true, "distanceCm": 6.4, "sensorStatus": "OK"}]}
 ```
 ```json
-{"gate": "ENTRANCE", "state": "OPENING", "vehiclePresent": true, "requestId": "req-1024", "success": true,
- "reason": null, "source": "MQTT", "deviceId": "esp32-gates", "timestamp": "2026-10-19T08:31:14Z"}
-```
-Neuspjeh: `success: false` + `reason` (`VEHICLE_PRESENT`, `ERROR_STATE`, `INVALID_COMMAND`); ponovljeni
-zahtjev: `success: true, reason: "DUPLICATE"`. Rampa mora odgovoriti u **3 s**, inače edge ponavlja naredbu
-jednom (isti `requestId`) pa podiže alarm `GATE_NO_ACK`.
-
-### Odluka i sesija
-```json
-{"decisionId": "dec-51c2e0", "direction": "ENTRY", "plate": "ZG1234AB", "confidence": 0.89,
- "decision": "GRANTED", "reason": "AUTHORIZED", "gateRequestId": "req-1024",
- "sessionId": "S-20261019-083112-4F2A", "freeSpots": 4, "manual": false, "operator": null,
- "timestamp": "2026-10-19T08:31:13Z"}
+{"device": "EntranceGate", "data": {"id": 42, "method": "open", "params": {"reason": "AUTHORIZED_ENTRY", "plate": "ZG1234AB"}}}
 ```
 ```json
-{"eventType": "SESSION_CLOSED", "sessionId": "S-20261019-083112-4F2A", "plate": "ZG1234AB",
- "entryTime": "2026-10-19T08:31:13Z", "exitTime": "2026-10-19T09:48:40Z", "durationS": 4647,
- "price": 3.0, "currency": "EUR", "entryMode": "AUTO", "exitMode": "AUTO",
- "entryConfidence": 0.89, "exitConfidence": 0.92, "timestamp": "2026-10-19T09:48:40Z"}
+{"device": "EntranceGate", "id": 42, "data": {"success": true, "state": "OPENING"}}
 ```
 
-Svi ostali primjeri: [`SOFTWARE/ugovor/examples/`](../../SOFTWARE/ugovor/examples).
+## Uređaji i telemetrija
+
+| uređaj | gateway | telemetrija | kada |
+|---|---|---|---|
+| `ParkingSpot-01` … `06` | `esp32-spots` | `state` (`FREE`, `OCCUPIED`, `UNKNOWN`), `stateCode` (0, 1, −1), `occupied`, `distanceCm`, `sensorStatus` (`OK`, `TIMEOUT`, `OUT_OF_RANGE`, `UNSTABLE`, `SIMULATED`) | na promjenu, svakih 30 s, nakon spajanja |
+| `esp32-spots` | – | `freeSpots`, `occupiedSpots`, `unknownSpots`, `rssi`, `uptimeS`, `fwVersion` | na promjenu i svakih 30 s |
+| `EntranceGate`, `ExitGate` | `esp32-gates` | `state` (`CLOSED`, `OPENING`, `OPEN`, `CLOSING`), `stateCode` (0–3), `source` (`RPC`, `BUTTON`, `AUTO_CLOSE`), `lastReason` | na promjenu |
+| `esp32-gates` | – | `rssi`, `uptimeS`, `fwVersion` | svakih 30 s |
+| `ALPR-Entrance`, `ALPR-Exit` | `alpr-service` | `vehiclePresent`, `presenceEvent` (`ARRIVED`, `PRESENT`, `LEFT`), `detectionConfidence` | na događaj prisutnosti |
+| `alpr-service` | – | `uptimeS`, `version`, `cameraOk` po kameri | svakih 30 s |
+
+Prisutnost vozila (ALPR):
+- `ARRIVED`: potvrđeni track pločice (3 slike zaredom) unutar ROI-ja kamere.
+- `PRESENT`: svake 4 s dok je vozilo u kadru; rule chain tada drži puštenu rampu otvorenom.
+- `LEFT`: pločica nije viđena 2 s; rule chain odmah zatvara rampu.
+
+Rampa: RPC `open` dok je rampa otvorena produljuje otvorenost; bez nove naredbe firmware je zatvara 10 s nakon
+zadnjeg `open` (`source: AUTO_CLOSE`). Tipka na rampi otvara lokalno i javlja `source: BUTTON`.
+
+## RPC metode
+
+| metoda | uređaj | poziva | parametri | odgovor | timeout |
+|---|---|---|---|---|---|
+| `readPlate` | `ALPR-Entrance`, `ALPR-Exit` | rule chain | `{"reason": "VEHICLE_ARRIVED"}` (ili `MANUAL`, `TEST`) | `status`, `plate`, `rawText`, `ocrConfidence`, `detectionConfidence`, `crops`, `processingMs` | 10 s |
+| `open` | `EntranceGate`, `ExitGate` | rule chain | `{"reason": "AUTHORIZED_ENTRY", "plate": "ZG1234AB"}` | `success`, `state`, `reason` (pri grešci) | 3 s |
+| `close` | `EntranceGate`, `ExitGate` | rule chain | `{"reason": "VEHICLE_PASSED"}` | `success`, `state` | 3 s |
+| `approve` | `EntranceGate`, `ExitGate` | gumb na dashboardu | `{"plate": "ZG1234AB"}` | presreće ga rule chain i ne šalje uređaju | – |
+| `deny` | `EntranceGate`, `ExitGate` | gumb na dashboardu | `{}` | presreće ga rule chain | – |
+
+Razlozi za `open`: `AUTHORIZED_ENTRY`, `AUTHORIZED_EXIT`, `MANUAL`, `HOLD_OPEN`. Za `close`: `VEHICLE_PASSED`,
+`MANUAL`.
+
+Odgovor na `readPlate`:
+```json
+{"status": "OK", "plate": "ZG1234AB", "rawText": "ZG 1234-AB", "ocrConfidence": 0.97,
+ "detectionConfidence": 0.94, "crops": 3, "processingMs": 412}
+```
+- `status`: `OK`, `NO_PLATE`, `INVALID_FORMAT`, `CAMERA_ERROR`. Za `NO_PLATE` i `CAMERA_ERROR` je `plate: null`.
+- `ocrConfidence` je najmanja vjerojatnost znaka nakon glasanja preko do 3 isječka istog vozila, ne prosjek.
+- ALPR ne primjenjuje prag i ne odlučuje; uvijek vraća ono što je pročitao.
+
+## Asset `Garage`
+
+Rule chain čuva postavke i stanje garaže kao atribute asseta `Garage` (server), a događaje kao njegovu telemetriju.
+
+| atribut | primjer | tko ga mijenja |
+|---|---|---|
+| `totalSpots` | `6` | provisioning |
+| `policy` | `"open"` ili `"allowlist"` | operater |
+| `allowlist` | `["ZG1234AB", "RI937KO"]` | operater |
+| `acceptThreshold` | `0.95` | tim nakon mjerenja |
+| `pricingProfile` | `"demo"` ili `"real"` | operater |
+| `freeSpots` | `4` | rule chain iz telemetrije `esp32-spots` |
+| `activeSessions` | `{"ZG1234AB": {"sessionId": "S-20261019-083112-4F2A", "entryTime": 1760862672000, "entryMode": "AUTO", "entryConfidence": 0.97}}` | rule chain |
+
+| telemetrija asseta | kada |
+|---|---|
+| `decision`, `decisionReason`, `direction`, `plate`, `confidence`, `manual`, `operator` | svaka odluka |
+| `entry` = 1 ili `exit` = 1 | svaki ulazak i izlazak (zbroj po satu = broj ulazaka) |
+| `sessionId`, `durationMin`, `price`, `entryMode`, `exitMode` | zatvaranje sesije |
+| `manualRequired` | `true` dok čeka operatera, `false` nakon odluke |
 
 ## Pravila odlučivanja
 
-| ocrConfidence | odluka |
+| očitanje | odluka |
 |---|---|
-| ≥ 0.85 | automatska odluka (`GRANTED` ili `DENIED` s razlogom) |
-| 0.60 – 0.85 | `RETRY` – nova slika, najviše 3 pokušaja, zatim `MANUAL_REQUIRED` |
-| < 0.60 | `MANUAL_REQUIRED` – nikad automatsko otvaranje |
+| `status: OK`, ispravan format, `ocrConfidence` ≥ `acceptThreshold` | automatska odluka: `GRANTED` ili `DENIED` s razlogom |
+| `ocrConfidence` < `acceptThreshold`, `NO_PLATE`, `INVALID_FORMAT`, `CAMERA_ERROR` ili istekao `readPlate` | `MANUAL_REQUIRED`: alarm, nikad automatsko otvaranje |
 
-Razlozi odbijanja: `GARAGE_FULL`, `ALREADY_INSIDE`, `NOT_ON_ALLOWLIST` (samo ako je `policy: allowlist`),
-`NO_ACTIVE_SESSION` (izlaz). Slobodna mjesta = `min(FREE mjesta, ukupno − aktivne sesije)`; `UNKNOWN` se ne broji.
+- Ponovni pokušaji su u ALPR-u (do 3 isječka po `readPlate`), pa rule chain nema odluku `RETRY`.
+- Rule chain sam provjerava format (TBEL: isti uzorak i popis oznaka gradova kao
+  `SOFTWARE/edge/plate_ocr/normalize.py`), ne samo `status`.
+- Razlozi odbijanja: `GARAGE_FULL`, `ALREADY_INSIDE`, `NOT_ON_ALLOWLIST` (samo uz `policy: allowlist`),
+  `NO_ACTIVE_SESSION` (izlaz).
+- Slobodna mjesta = `min(freeSpots, totalSpots − broj aktivnih sesija)`; `UNKNOWN` se ne broji kao slobodno.
+- Ručna radnja (`approve`, `deny`, `open` i `close` s dashboarda) uvijek se bilježi s `manual: true` i operaterom.
 
 ## Alati
 
 ```bash
-python -m garage_contract.monitor                       # sve poruke, zeleno = po ugovoru, crveno = krši ugovor
-python -m garage_contract.monitor --filter 'garage/gate/#'
-python -m garage_contract.monitor --pub garage/gate/entrance/command '{"requestId":"t1","command":"OPEN","reason":"TEST"}'
+# telemetrija kao da je šalje ESP32 senzora (token gatewaya esp32-spots)
+mosquitto_pub -h <laptop> -p 1884 -u <TOKEN> -t v1/gateway/telemetry \
+  -m '{"ParkingSpot-01": [{"state": "OCCUPIED", "stateCode": 1, "occupied": true, "sensorStatus": "OK"}]}'
 ```
+RPC prema uređaju bez dashboarda: REST API `POST /api/rpc/twoway/{deviceId}` s
+`{"method": "open", "params": {"reason": "MANUAL"}}`.
 
 ## Kako se ugovor mijenja
 
 1. Prijedlog (issue ili poruka Patriku) s razlogom.
-2. Patrik mijenja shemu + primjer + ovaj dokument u **jednom** PR-u; CI provjerava sve primjere.
+2. Patrik mijenja ovaj dokument, a Anja izvoz rule chaina i provisioning (`SOFTWARE/thingsboard`) u **jednom** PR-u.
 3. Unos u [odluke.md](../upravljanje/odluke.md), obavijest na tjednom sastanku.
-4. Nekompatibilna promjena = nova verzija (`CONTRACT_VERSION` u `garage_contract/__init__.py`).

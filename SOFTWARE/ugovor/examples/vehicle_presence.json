@@ -1,0 +1,7 @@
+{
+  "gate": "ENTRANCE",
+  "vehiclePresent": true,
+  "cameraId": "entrance-camera",
+  "detectionConfidence": 0.91,
+  "timestamp": "2026-10-19T08:31:11Z"
+}

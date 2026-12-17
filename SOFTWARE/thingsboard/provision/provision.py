@@ -76,8 +76,6 @@ PROFILES: Dict[str, List[Dict[str, Any]]] = {
     "Gate": [
         alarm("Rampa ne potvrđuje naredbe", "MAJOR", [cond_bool("ackTimeout", True)], [cond_bool("ackTimeout", False)],
               "${entityName} nije potvrdila naredbu"),
-        alarm("Rampa u kvaru", "CRITICAL", [cond_num("stateCode", "EQUAL", 4)], [cond_num("stateCode", "NOT_EQUAL", 4)],
-              "${entityName} je u stanju ERROR (zatvaranje blokirano)"),
     ],
     "ALPR": [
         alarm("ALPR uzastopno ne uspijeva", "MAJOR", [cond_bool("alprFailing", True)], [cond_bool("alprFailing", False)],
@@ -97,7 +95,7 @@ PROFILES: Dict[str, List[Dict[str, Any]]] = {
 
 PROFILE_DESCRIPTIONS = {
     "ParkingSpot": "Parkirno mjesto (HC-SR04 + ESP32)",
-    "Gate": "Ulazna ili izlazna rampa (SG90 + IR senzor + ESP32)",
+    "Gate": "Ulazna ili izlazna rampa (SG90 + ESP32); vozilo pred rampom javlja kamera",
     "ALPR": "Kamera s prepoznavanjem registracija",
     "GarageEdge": "Edge računalo: access control, sesije, gateway prema ThingsBoardu",
     "Controller": "ESP32 / servis na edge računalu (heartbeat, online)",

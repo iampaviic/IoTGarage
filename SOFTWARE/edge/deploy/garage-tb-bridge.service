@@ -4,13 +4,13 @@ After=network-online.target mosquitto.service
 Wants=network-online.target
 
 [Service]
-User=pi
-WorkingDirectory=/home/pi/IoTGarage/SOFTWARE/runtime
+User=garage
+WorkingDirectory=/home/garage/IoTGarage/SOFTWARE/runtime
 Environment=PYTHONUNBUFFERED=1
 Environment=TB_HOST=192.168.1.20
 Environment=TB_MQTT_PORT=1884
 Environment=TB_GATEWAY_TOKEN=garage-edge-gateway-token
-ExecStart=/home/pi/IoTGarage/SOFTWARE/.venv/bin/python -m tb_bridge --buffer /home/pi/IoTGarage/SOFTWARE/runtime/tb-buffer.db
+ExecStart=/home/garage/IoTGarage/SOFTWARE/.venv/bin/python -m tb_bridge --buffer /home/garage/IoTGarage/SOFTWARE/runtime/tb-buffer.db
 Restart=always
 RestartSec=3
 

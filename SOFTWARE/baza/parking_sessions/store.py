@@ -309,7 +309,7 @@ class SessionStore:
               valid_from: Optional[datetime] = None, valid_until: Optional[datetime] = None) -> None:
         with self._lock:
             self._conn.execute(
-                # INSERT OR REPLACE instead of UPSERT: Ubuntu 18.04 (Jetson) ships SQLite 3.22
+                # INSERT OR REPLACE instead of UPSERT: works on old SQLite too (Ubuntu 18.04 ships 3.22)
                 "INSERT OR REPLACE INTO allowed_plates (plate, label, valid_from, valid_until, created_at)"
                 " VALUES (?,?,?,?,?)",
                 (normalize_plate_key(plate), label,

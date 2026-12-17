@@ -1,4 +1,5 @@
-# systemd unit for a native (non-Docker) install on Raspberry Pi OS / Ubuntu.
+# systemd unit for a native (non-Docker) install on the Jetson Orin Nano (JetPack 6 = Ubuntu 22.04).
+# User and paths assume the user `garage`; change them to the user you created at the first boot.
 #   sudo cp garage-edge.service garage-tb-bridge.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now garage-edge garage-tb-bridge
 #   journalctl -u garage-edge -f
@@ -8,10 +9,10 @@ After=network-online.target mosquitto.service
 Wants=network-online.target
 
 [Service]
-User=pi
-WorkingDirectory=/home/pi/IoTGarage/SOFTWARE/runtime
+User=garage
+WorkingDirectory=/home/garage/IoTGarage/SOFTWARE/runtime
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/pi/IoTGarage/SOFTWARE/.venv/bin/python -m edge_service --config /home/pi/IoTGarage/SOFTWARE/edge/edge.yaml all
+ExecStart=/home/garage/IoTGarage/SOFTWARE/.venv/bin/python -m edge_service --config /home/garage/IoTGarage/SOFTWARE/edge/edge.yaml all
 Restart=always
 RestartSec=3
 

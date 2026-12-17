@@ -40,8 +40,8 @@ for (var i = 0; i < data.length; i++) {
 spots.sort(function (a, b) { return a.entityName < b.entityName ? -1 : 1; });
 function spotClass(s) { return s === 'FREE' ? 'free' : (s === 'OCCUPIED' ? 'occ' : 'unk'); }
 function spotText(s) { return s === 'FREE' ? 'slobodno' : (s === 'OCCUPIED' ? 'zauzeto' : 'nepoznato'); }
-function gateClass(s) { return s === 'OPEN' ? 'open' : (s === 'ERROR' ? 'err' : (s === 'OPENING' || s === 'CLOSING' ? 'moving' : 'closed')); }
-var gateNames = { CLOSED: 'zatvorena', OPENING: 'otvara se', OPEN: 'otvorena', CLOSING: 'zatvara se', ERROR: 'KVAR' };
+function gateClass(s) { return s === 'OPEN' ? 'open' : (s === 'OPENING' || s === 'CLOSING' ? 'moving' : 'closed'); }
+var gateNames = { CLOSED: 'zatvorena', OPENING: 'otvara se', OPEN: 'otvorena', CLOSING: 'zatvara se' };
 function fmtPlate(p) {
   var m = /^([A-Z]{2})(\d{3,4})([A-Z]{1,2})$/.exec(p || '');
   return m ? m[1] + ' ' + m[2] + '-' + m[3] : (p || '-');
@@ -87,7 +87,6 @@ FLOOR_PLAN_CSS = """
 .gate { flex: 1; border-radius: 8px; padding: 8px; background: #eceff1; text-align: center; border-left: 8px solid #c62828; }
 .gate.open { border-left-color: #2e7d32; }
 .gate.moving { border-left-color: #f9a825; }
-.gate.err { border-left-color: #6a1b9a; background: #f3e5f5; }
 .gate .gname { font-weight: 700; letter-spacing: 1px; }
 .gate .barrier { height: 6px; margin: 6px 20%; background: repeating-linear-gradient(90deg, #c62828 0 12px, #fff 12px 24px); }
 .gate.open .barrier { transform: rotate(-60deg); transform-origin: left; width: 30px; }
@@ -100,7 +99,7 @@ FLOOR_PLAN_CSS = """
 """
 
 STATE_COLOR = """var c = {FREE: '#2e7d32', OCCUPIED: '#c62828', UNKNOWN: '#757575', OPEN: '#2e7d32', OPENING: '#f9a825',
- CLOSING: '#f9a825', CLOSED: '#c62828', ERROR: '#6a1b9a', GRANTED: '#2e7d32', DENIED: '#c62828',
+ CLOSING: '#f9a825', CLOSED: '#c62828', GRANTED: '#2e7d32', DENIED: '#c62828',
  RETRY: '#f9a825', MANUAL_REQUIRED: '#6a1b9a'}[value];
 return c ? {color: '#fff', background: c, fontWeight: 500, borderRadius: '4px'} : {};"""
 
@@ -316,7 +315,7 @@ def build_main(b: Builder) -> Dict[str, Any]:
                      "Stanje mjesta, rampi i kamera u stvarnom vremenu; ručno upravljanje; odluke i alarmi.")
 
 
-STATE_ICON_COLOR = """var c = {OPEN: '#2e7d32', OPENING: '#f9a825', CLOSING: '#f9a825', CLOSED: '#c62828', ERROR: '#6a1b9a'}[value];
+STATE_ICON_COLOR = """var c = {OPEN: '#2e7d32', OPENING: '#f9a825', CLOSING: '#f9a825', CLOSED: '#c62828'}[value];
 return c || 'rgba(0,0,0,0.54)';"""
 
 
