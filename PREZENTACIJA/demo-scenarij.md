@@ -6,7 +6,7 @@ Trajanje ~10 min + pitanja. Uloge: **voditelj** (priča), **operater** (dashboar
 ## Kontrolna lista (dan prije i 30 min prije)
 
 - [ ] maketa uključena, na LED traci sve ledice mjesta zelene, rampe zatvorene
-- [ ] ThingsBoard (laboratorijski ili na laptopu) dostupan iz mreže makete; `esp32-spots`, `esp32-gates` i `alpr-service` aktivni
+- [ ] laboratorijski ThingsBoard dostupan iz mreže makete; `esp32-spots`, `esp32-gates` i `alpr-service` aktivni
 - [ ] Jetson Orin Nano: ALPR kontejner `running` (`docker ps`); kamera spojena (`cameraOk` `true`), na streamu
   regije ulaza i izlaza obuhvaćaju svoje trake, prazne trake ne daju očitanje
 - [ ] ThingsBoard otvoren: dashboard "Garaža – nadzor" (puni zaslon) + "Garaža – analitika" u drugoj kartici
@@ -45,7 +45,7 @@ rampa **ostaje zatvorena**. Operater klikne "Ručno odobri ulaz" → `GRANTED` (
 i zapis tko i zašto (`manual`, `operator`). Ako kamera pločicu uopće ne vidi, ništa se ne pokreće; operater upiše registraciju i
 odobri ulaz s dashboarda (rampa se sama zatvori nakon 10 s).
 
-**B – ThingsBoard ne radi:** `docker compose stop` na laptopu → autić dođe, rampa se **ne** otvara (nema odluke).
+**B – ThingsBoard ne radi:** prekini vezu makete s ThingsBoardom (isključi izlaz routera na mrežu) → autić dođe, rampa se **ne** otvara (nema odluke).
 Vozač pritisne tipku na rampi → rampa se otvori i sama zatvori nakon 10 s (voditelj: degradirani rad, D-014).
 `docker compose start` → uređaji se sami spoje; ovaj ulaz nema sesiju.
 

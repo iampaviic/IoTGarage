@@ -160,13 +160,12 @@ sequenceDiagram
 
 | uređaj | što pokreće | kako |
 |---|---|---|
-| laboratorijski poslužitelj ili laptop u lokalnoj mreži (≥ 4 GB RAM) **[POTVRDITI]** | ThingsBoard CE s rule chainom i dashboardima | laboratorij: MQTT preko TLS-a na portu 8883; laptop: `SOFTWARE/thingsboard/docker-compose.yml`, MQTT na portu 1884, web na 8080 |
+| laboratorijski poslužitelj ([D-017](../upravljanje/odluke.md#d-017-laboratorijski-thingsboard)) | ThingsBoard CE s rule chainom i dashboardima | MQTT preko TLS-a na portu 8883, web preko HTTPS-a; za lokalni razvoj `SOFTWARE/thingsboard/docker-compose.yml` (MQTT 1884, web 8080) |
 | edge računalo: NVIDIA Jetson Orin Nano, 1 USB kamera | ALPR (YOLO + fast-plate-ocr) u Dockeru | `SOFTWARE/alpr` |
 | 2x ESP32 | firmware senzora i rampi, spojeni izravno na ThingsBoard | PlatformIO |
 | router ili hotspot makete | Wi-Fi za ESP32, Jetson i laptop | laptop i Jetson trebaju fiksne adrese |
 
-Ako ThingsBoard radi na laptopu, laptop, Jetson i oba ESP32 moraju biti u istoj mreži i spajaju se na IP adresu
-laptopa; uz laboratorijski poslužitelj svi trebaju mrežu do njega. ThingsBoard
+Jetson i oba ESP32 trebaju mrežu s vezom do laboratorijskog poslužitelja. ThingsBoard
 vremena bilježi sam (vrijeme primitka), pa ESP32 ne treba NTP.
 
 ## 6. Što ako podsustav nije dostupan (degradirani rad)

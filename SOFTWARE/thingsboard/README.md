@@ -7,8 +7,8 @@ naplata) i Lukas (poruke ALPR-a).
 
 Odabrana je varijanta B ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)):
 ThingsBoard donosi sve odluke o ulasku i izlasku, vodi parkirne sesije i naplatu te šalje RPC rampama. Oba ESP32 i
-ALPR spajaju se izravno na njegov MQTT kao gateway uređaji. Tim koristi laboratorijski ThingsBoard (MQTT preko TLS-a,
-port 8883); lokalni iz `docker-compose.yml` sluša na portu 1884. Bez ThingsBoarda rampe rade samo tipkom. Ključevi i
+ALPR spajaju se izravno na njegov MQTT kao gateway uređaji. ThingsBoard je laboratorijski (MQTT preko TLS-a, port 8883,
+[D-017](../../PROJEKT/upravljanje/odluke.md#d-017-laboratorijski-thingsboard)); lokalni iz `docker-compose.yml` (port 1884) je za razvoj. Bez ThingsBoarda rampe rade samo tipkom. Ključevi i
 RPC metode: [komunikacijski ugovor 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md);
 tokovi: [arhitektura](../../PROJEKT/sustav/arhitektura.md).
 

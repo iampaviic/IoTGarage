@@ -71,7 +71,7 @@ Podjela je **[PRIJEDLOG]**; potvrditi na sljedećem sastanku. Rule chain se radi
 
 | tko | zadatak |
 |---|---|
-| Patrik | ⬜ potvrditi [ugovor 2.1](../sustav/komunikacijski-ugovor.md) s timom · ⬜ odlučiti: laboratorijski ThingsBoard ili laptop · ⬜ fiksne adrese laptopa i Jetsona u mreži makete · ⬜ ažurirati demo scenarij |
+| Patrik | ⬜ potvrditi [ugovor 2.1](../sustav/komunikacijski-ugovor.md) s timom · ✅ laboratorijski ThingsBoard (D-017) · ⬜ fiksne adrese laptopa i Jetsona u mreži makete · ⬜ ažurirati demo scenarij |
 | Anja | ⬜ `provision.py`: gateway uređaji i atributi asseta `Garage` · ⬜ rule chain (ulaz, izlaz, `HOLD_OPEN`, zatvaranje, ručno odobravanje, alarmi) · ⬜ izvoz rule chaina u repo · ⬜ dashboardi na asset `Garage` |
 | Luka | ⬜ pravila odluke u rule chainu s Anjom · ⬜ firmware rampi: Gateway API, RPC `open`/`close` |
 | Toma | ⬜ firmware senzora: Gateway API, telemetrija mjesta i broj slobodnih mjesta |

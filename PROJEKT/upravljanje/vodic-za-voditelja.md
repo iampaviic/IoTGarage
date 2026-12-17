@@ -77,7 +77,7 @@ laptop (ThingsBoard s rule chainom, dashboard na demonstraciji). Svi su spojeni 
 | pojam | značenje |
 |---|---|
 | MQTT | jednostavan protokol za poruke: uređaj pošalje poruku na *temu*, a dobije je onaj tko je *pretplaćen* na tu temu |
-| MQTT ThingsBoarda | ugrađeni MQTT na laptopu, port 1884; uređaj šalje samo svoje podatke i prima samo svoje RPC naredbe |
+| MQTT ThingsBoarda | ugrađeni MQTT laboratorijskog ThingsBoarda, port 8883 s TLS-om; uređaj šalje samo svoje podatke i prima samo svoje RPC naredbe |
 | access token | "lozinka" uređaja u ThingsBoardu; ESP32 i ALPR ga šalju kao korisničko ime pri spajanju; ne komita se |
 | gateway uređaj | uređaj koji šalje podatke za više uređaja: ESP32 senzora za 6 mjesta, ESP32 rampi za 2 rampe, ALPR za regije ulaza i izlaza |
 | telemetrija, atribut | telemetrija = vrijednosti kroz vrijeme (stanje mjesta); atribut = trenutna postavka ili stanje (prag, aktivne sesije) |
@@ -113,7 +113,7 @@ Leo (rizik R-11).
 | odluka | prijedlog | gdje |
 |---|---|---|
 | kamera | odlučeno: jedna kamera za obje rampe, kadar podijeljen na ulaz i izlaz (D-016); položaj ovisi o novom tlocrtu | [odluke.md](odluke.md#d-016-jedna-kamera-za-obje-rampe), [nacrt-makete.md](../maketa/nacrt-makete.md#3-kamera) |
-| komunikacijski ugovor 2.1 | ALPR dio prema timskom kodu (D-015); potvrditi dio za ESP32 s Anjom, Lukom i Tomom prije izmjene firmwarea; odlučiti laboratorijski ThingsBoard ili laptop | [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) |
+| komunikacijski ugovor 2.1 | ALPR dio prema timskom kodu (D-015); potvrditi dio za ESP32 s Anjom, Lukom i Tomom prije izmjene firmwarea; ThingsBoard je laboratorijski (D-017) | [komunikacijski-ugovor.md](../sustav/komunikacijski-ugovor.md) |
 | podjela posla za varijantu B | prijedlog u planu rada | [plan-rada.md](plan-rada.md#prelazak-na-varijantu-b-d-014-od-16122026-do-kt6) |
 | tko smije ući | `policy: open` (svaka valjana pločica) ili `allowlist` (samo s popisa) | atribut `policy` asseta `Garage` |
 | naplata | prijedlog D-009 | [model-podataka.md](../sustav/model-podataka.md#pravilo-naplate) |
@@ -205,7 +205,7 @@ Uspjeh: tri gateway uređaja su aktivna, a asset `Garage` ima atribute `policy`,
    ```
 4. Kod: `git clone https://github.com/iampaviic/iotgarage.git ~/IoTGarage`.
 5. ⬜ ALPR (YOLO + fast-plate-ocr) pokreće se u Dockeru prema uputama u `SOFTWARE/alpr`; adresa, port i token
-   `alpr-service` su u `tb.env` (laboratorijski ThingsBoard: port 8883 s TLS-om; laptop: port 1884). Kontejner treba `restart: unless-stopped`, da se nakon restarta Jetsona pokrene sam,
+   `alpr-service` su u `tb.env` (laboratorijski ThingsBoard, port 8883 s TLS-om). Kontejner treba `restart: unless-stopped`, da se nakon restarta Jetsona pokrene sam,
    i OCR model ugrađen u image, jer Jetson na demonstraciji nema internet.
 
 Jetson uvijek gasi sa `sudo shutdown -h now`, jer naglo isključivanje može oštetiti microSD.

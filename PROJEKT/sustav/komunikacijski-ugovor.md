@@ -17,7 +17,7 @@ samo za verziju 1.1.
 
 | pravilo | vrijednost |
 |---|---|
-| protokol | MQTT 3.1.1 na ugrađeni MQTT transport ThingsBoarda. Laboratorijski ThingsBoard: MQTT preko TLS-a, port 8883 (adresa i pristup nisu u repozitoriju). Lokalni iz `SOFTWARE/thingsboard/docker-compose.yml`: port 1884, bez TLS-a. Host, port i TLS svaki klijent čita iz konfiguracije. **[POTVRDITI]** koji se koristi na demonstraciji |
+| protokol | MQTT 3.1.1 na ugrađeni MQTT transport laboratorijskog ThingsBoarda, preko TLS-a na portu 8883 ([D-017](../upravljanje/odluke.md#d-017-laboratorijski-thingsboard)); adresa i pristup nisu u repozitoriju. Lokalni ThingsBoard iz `SOFTWARE/thingsboard/docker-compose.yml` (port 1884, bez TLS-a) služi samo za razvoj. Host, port i TLS svaki klijent čita iz konfiguracije |
 | prijava | korisničko ime = *access token* uređaja; token je u `secrets.h` (ESP32) ili `tb.env` (ALPR), nikad u repozitoriju |
 | gatewayi | tri fizička klijenta spajaju se kao *gateway* uređaji: `esp32-spots`, `esp32-gates`, `alpr-service`; svaki šalje podatke za svoje podređene uređaje ([Gateway MQTT API](https://thingsboard.io/docs/reference/gateway-mqtt-api/)) |
 | format | JSON objekt, UTF-8, ključevi `camelCase` |
@@ -184,7 +184,7 @@ RPC prema uređaju bez dashboarda: REST API `POST /api/rpc/twoway/{deviceId}` s
   umjesto glasanja preko 3.
 - Nema statusa `NO_PLATE`, `INVALID_FORMAT` ni `CAMERA_ERROR`: nečitljivo je prazan `plate`, format provjerava rule
   chain, a kvar kamere javlja `cameraOk: false`.
-- ThingsBoard može biti laboratorijski (port 8883, TLS) ili lokalni (port 1884).
+- ThingsBoard je laboratorijski (port 8883, TLS), ne laptop u mreži makete (port 1884).
 
 ## Kako se ugovor mijenja
 

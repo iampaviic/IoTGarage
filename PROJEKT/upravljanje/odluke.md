@@ -89,6 +89,7 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
     prepisuju se u TBEL; njihovi testovi su popis slučajeva koje rule chain mora proći (R-20).
   - Zahtjev NFR-01 (rad bez ThingsBoarda) više ne vrijedi.
 - **Izmjena (D-015):** ALPR ne odgovara na RPC `readPlate`, nego sam šalje očitanje; ugovor je verzija 2.1.
+- **Izmjena (D-017):** ThingsBoard radi na laboratorijskom poslužitelju, ne na laptopu.
 
 ### D-015 ALPR sam šalje očitanje (ugovor 2.1)
 - **Kontekst:** ugovor 2.0 predvidio je da rule chain na dolazak vozila pozove RPC `readPlate`, a ALPR odgovori
@@ -104,7 +105,7 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
   - Kod ALPR-a treba dopuniti: gateway API s oznakom rampe, najmanji znak umjesto prosjeka, ASCII, poruka za
     nečitljivo vozilo, `present` i telemetrija zdravlja (popis u ugovoru, „Stanje u kodu ALPR-a“). Mjerenje je
     pokazalo da prosjek znakova uz sadašnji prag 0,50 propušta svih 9 pogrešnih očitanja od 107 isječaka.
-  - Tim koristi laboratorijski ThingsBoard (MQTT preko TLS-a); koji se koristi na demonstraciji treba potvrditi.
+  - ThingsBoard je laboratorijski ([D-017](#d-017-laboratorijski-thingsboard)).
 
 ### D-016 Jedna kamera za obje rampe
 - **Kontekst:** D-007 i D-012 tražile su kameru po rampi. Prof. Kušek predložio je jednu kameru podijeljenu na dvije
@@ -117,3 +118,16 @@ Odluke označene **[PRIJEDLOG]** pripremljene su unaprijed – potvrdite ih ili 
     širokim od ~140 px naviše).
   - Pločica na granici regija ne čita se, pa između traka treba razmak ili pregrada.
   - Položaj kamere ovisi o novom tlocrtu makete.
+
+### D-017 Laboratorijski ThingsBoard
+- **Kontekst:** D-014 predvidjela je ThingsBoard na laptopu u mreži makete (Docker, MQTT na portu 1884). Tim od
+  početka koristi ThingsBoard koji je laboratorij podigao (zapisnik 3. sastanka); na njemu su uređaji, dashboard i
+  prvi rule chainovi, a ALPR (`gate.py`) se već spaja na njega.
+- **Odluka:** ThingsBoard za razvoj i demonstraciju je laboratorijski. Uređaji se spajaju na njegov MQTT preko TLS-a
+  (port 8883); adresa i pristup su izvan repozitorija. `SOFTWARE/thingsboard/docker-compose.yml` ostaje za lokalni
+  razvoj.
+- **Posljedice:**
+  - Maketa treba vezu do laboratorijskog poslužitelja (Wi-Fi s izlazom na mrežu laboratorija ili internet); bez nje
+    rampe rade samo tipkom (R-19).
+  - Oba ESP32 trebaju MQTT preko TLS-a (`WiFiClientSecure` i CA certifikat poslužitelja).
+  - Upute koje opisuju laptop s ThingsBoardom (vodič za voditelja, plan integracije, INSTALL) treba prepraviti.
