@@ -1,0 +1,122 @@
+{
+  "ruleChain": {
+    "name": "Jetson LPR Open Ramp",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": true,
+    "configuration": null,
+    "additionalInfo": {
+      "description": ""
+    }
+  },
+  "metadata": {
+    "version": 10,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Filter: pouzdano očitanje (format, prag)",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1797430054914
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "// Otvaranje rampe: propušta samo pouzdano očitanje registracije (ugovor 2.1, \"Pravila odlučivanja\").\n// Sve što ne prođe (prazan plate, krivi format, pouzdanost ispod praga) ne otvara rampu.\nvar ALPR_DEVICES = ['Jetson-Nano', 'ALPR-Entrance', 'ALPR-Exit'];\nvar DEFAULT_THRESHOLD = 0.95;   // conf = najmanja vjerojatnost znaka; mjereno na 107 isječaka\nvar CITY_CODES = ['BJ', 'BM', 'CK', 'DA', 'DE', 'DJ', 'DU', 'GS', 'IM', 'KA', 'KC', 'KR', 'KT', 'KZ', 'MA', 'NA',\n    'NG', 'OG', 'OS', 'PU', 'PZ', 'RI', 'SB', 'SK', 'SL', 'ST', 'SI', 'VK', 'VT', 'VU', 'VZ', 'ZD', 'ZG', 'ZU'];\n\nif (ALPR_DEVICES.indexOf(metadata.deviceName) < 0) {\n    return false;\n}\nif (typeof msg.plate !== 'string' || msg.plate === '') {\n    return false;                 // nema očitanja ili nečitljivo (plate: \"\") -> ne otvara\n}\n\n// samo ASCII za provjeru: ČK4323T -> CK4323T (OCR danas vraća dijakritike)\nvar plate = msg.plate.toUpperCase()\n    .replace(/[ČĆ]/g, 'C').replace(/Š/g, 'S').replace(/Ž/g, 'Z').replace(/Đ/g, 'D')\n    .replace(/[^A-Z0-9]/g, '');\nvar m = /^([A-Z]{2})([0-9]{3,4})([A-Z]{1,2})$/.exec(plate);\nif (!m || CITY_CODES.indexOf(m[1]) < 0) {\n    return false;\n}\n\n// prag: atribut acceptThreshold ako ga prethodni čvor stavi u metadata, inače 0,95\nvar threshold = parseFloat(metadata.ss_acceptThreshold || metadata.acceptThreshold);\nif (isNaN(threshold)) {\n    threshold = DEFAULT_THRESHOLD;\n}\nvar conf = parseFloat(msg.conf);\nreturn !isNaN(conf) && conf >= threshold;\n",
+          "tbelScript": null
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 318,
+          "layoutY": 142
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbChangeOriginatorNode",
+        "name": "Target ESP32 Ramp",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1797430054914
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "originatorSource": "ENTITY",
+          "entityType": "DEVICE",
+          "entityNamePattern": "ESP32-C6 DevKit-1-rampe"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 405,
+          "layoutY": 27
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Format Open RPC (otvori)",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1797430054914
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "JS",
+          "jsScript": "var newMsg = {\n    \"method\": \"otvori\",\n    \"params\": true\n};\n\nreturn {\n    msg: newMsg,\n    metadata: metadata,\n    msgType: \"RPC_CALL_FROM_SERVER_TO_DEVICE\"\n};"
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 634,
+          "layoutY": 60
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Send RPC to ESP32-C6",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 1797430054914
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 10
+        },
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1008,
+          "layoutY": 128
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "True"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

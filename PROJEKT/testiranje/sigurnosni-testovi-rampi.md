@@ -15,8 +15,8 @@ pa testovi TC-R04, TC-R05 i TC-R11 trebaju Jetson s kamerom i rule chain.
 | TC-R01 | otvaranje na naredbu | RPC `open` (`MANUAL`) | odgovor `success:true` s istim `id` < 1 s; `state` `OPENING`, zatim `OPEN` | | |
 | TC-R02 | zatvaranje na naredbu | RPC `close` | `CLOSING` → `CLOSED` | | |
 | TC-R03 | automatsko zatvaranje (firmware) | RPC `open`, zatim ništa | nakon 10 s `CLOSING` (`source: AUTO_CLOSE`) | | |
-| TC-R04 | zatvaranje kad vozilo prođe | autić na crtu, čekaj `GRANTED`, gurni ga kroz rampu bez zastajanja | ALPR šalje `presenceEvent: LEFT` (2 s bez pločice), rule chain odmah šalje `close` (`VEHICLE_PASSED`); ruka ne dodirne autić | | |
-| TC-R05 | ne spušta se na vozilo koje kamera vidi | nakon `GRANTED` ostavi autić na crti 30 s | rampa ostaje `OPEN`; na svaki `PRESENT` (4 s) rule chain šalje `open` (`HOLD_OPEN`) | | |
+| TC-R04 | zatvaranje kad vozilo prođe | autić na crtu, čekaj `GRANTED`, gurni ga kroz rampu bez zastajanja | ALPR šalje `left` (~2,3 s bez pločice), rule chain odmah šalje `close` (`VEHICLE_PASSED`); ruka ne dodirne autić | | |
+| TC-R05 | ne spušta se na vozilo koje kamera vidi | nakon `GRANTED` ostavi autić na crti 30 s | rampa ostaje `OPEN`; na svaki `present` (4 s) rule chain šalje `open` (`HOLD_OPEN`) | | |
 | TC-R06 | ručna tipka | kratko pritisni tipku | otvara se i bez Wi-Fi-ja, sama se zatvori nakon 10 s | | |
 | TC-R07 | tipka dok se zatvara | pritisni tipku dok se rampa spušta | odmah `OPENING` (`source: BUTTON`) | | |
 | TC-R08 | dvostruka naredba | dva RPC `open` zaredom | rampa ostaje `OPEN`, nema dvostrukog pomaka; vrijeme do automatskog zatvaranja kreće iznova | | |
@@ -27,4 +27,4 @@ pa testovi TC-R04, TC-R05 i TC-R11 trebaju Jetson s kamerom i rule chain.
 | TC-R13 | struja servo | oba servo istovremeno | ESP32 se ne resetira (napajanje odvojeno, kondenzator) | | |
 
 Rampa nema sigurnosni senzor (D-012, R-17). Ako u TC-R04 ruka dodirne autić, pomakni zaustavnu crtu ili kameru tako
-da kamera gubi pločicu tek kad autić prođe ispod rampe, ili povećaj vrijeme do `LEFT` u ALPR-u.
+da kamera gubi pločicu tek kad autić prođe ispod rampe, ili povećaj vrijeme do `left` u ALPR-u (`LEAVE_GRACE`).

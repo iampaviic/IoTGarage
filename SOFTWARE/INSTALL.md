@@ -82,7 +82,7 @@ Za svaki čvor (`senzori/firmware` i `rampe/firmware`):
    | `NTP_SERVER` | samo varijanta A; ThingsBoard bilježi vrijeme primitka |
 
    Firmware još šalje na teme varijante A (`garage/...`). Dok se ne prebaci na Gateway API i RPC ThingsBoarda
-   ([ugovor 2.0](../PROJEKT/sustav/komunikacijski-ugovor.md)), radi samo s Mosquittom.
+   ([ugovor 2.1](../PROJEKT/sustav/komunikacijski-ugovor.md)), radi samo s Mosquittom.
 
 2. `pio run -d senzori/firmware -t upload` prevede firmware i učita ga na ESP32. PlatformIO sam preuzme biblioteke
    iz `platformio.ini`.

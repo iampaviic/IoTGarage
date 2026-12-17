@@ -12,7 +12,7 @@ ThingsBoardu odlučuje smije li ući i kada se rampa zatvara (kad ALPR javi da v
 Firmware je napisan za varijantu A (Mosquitto, teme `garage/gate/...`). Za varijantu B treba ga prebaciti na
 ThingsBoard: ESP32 rampi spaja se kao gateway `esp32-gates` za uređaje `EntranceGate` i `ExitGate`, prima RPC
 `open`/`close` na `v1/gateway/rpc` i odgovara u 3 s, a stanje šalje na `v1/gateway/telemetry`
-([ugovor 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md)). Stroj stanja ostaje isti.
+([ugovor 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md)). Stroj stanja ostaje isti.
 
 ## Što je već napravljeno
 
@@ -40,8 +40,8 @@ stateDiagram-v2
   CLOSING --> OPENING: OPEN / tipka
 ```
 
-- Rule chain šalje `close` (`VEHICLE_PASSED`) kad ALPR javi `LEFT` (pločica nije viđena 2 s). Dok kamera vidi
-  pušteno vozilo, ALPR svake 4 s javlja `PRESENT` i rule chain šalje `open` (`HOLD_OPEN`), pa se rampa ne spušta na
+- Rule chain šalje `close` (`VEHICLE_PASSED`) kad ALPR javi `left` (pločica nije viđena ~2,3 s). Dok kamera vidi
+  pušteno vozilo, ALPR svake 4 s javlja `present` i rule chain šalje `open` (`HOLD_OPEN`), pa se rampa ne spušta na
   vozilo koje stoji ispod nje.
 - Varijanta A: svaka naredba ima `requestId`; isti `requestId` drugi put dobiva potvrdu `DUPLICATE`. Varijanta B:
   RPC ima `id` koji dodjeljuje ThingsBoard, a odgovor nosi isti `id`. Nepoznata naredba dobiva
@@ -50,7 +50,7 @@ stateDiagram-v2
 - Rampa nema sigurnosni senzor. Na maketi to nije opasno (SG90 je slab, autić je od plastike), a u stvarnoj
   garaži rampa bi trebala induktivnu petlju ili fotoćeliju.
 
-RPC metode i rok od 3 s za odgovor opisani su u [komunikacijskom ugovoru 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md#rpc-metode);
+RPC metode i rok od 3 s za odgovor opisani su u [komunikacijskom ugovoru 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md#rpc-metode);
 naredbe varijante A u [ugovoru 1.1](../../PROJEKT/sustav/komunikacijski-ugovor-v1.md#naredba-rampi-i-odgovor).
 
 ## Brzi start

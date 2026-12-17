@@ -3,12 +3,13 @@
 Zaduženi: Anja (vlasnica: instalacija, provisioning, rule chain, nadzorni dashboard, alarmi i obavijesti) i Leo
 Hreljanović (analitički dashboard i pristup podacima za [mobilnu aplikaciju](../mobilna-aplikacija), koja podatke
 čita preko ThingsBoard REST API-ja). Na rule chainu pomažu **[PRIJEDLOG]** Luka (pravila odluke), Lovro (sesije i
-naplata) i Lukas (RPC `readPlate` prema ALPR-u).
+naplata) i Lukas (poruke ALPR-a).
 
 Odabrana je varijanta B ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)):
-ThingsBoard na laptopu donosi sve odluke o ulasku i izlasku, vodi parkirne sesije i naplatu te šalje RPC rampama.
-Oba ESP32 i ALPR spajaju se izravno na njegov MQTT (port 1884) kao gateway uređaji. Bez ThingsBoarda rampe rade
-samo tipkom. Ključevi i RPC metode: [komunikacijski ugovor 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md);
+ThingsBoard donosi sve odluke o ulasku i izlasku, vodi parkirne sesije i naplatu te šalje RPC rampama. Oba ESP32 i
+ALPR spajaju se izravno na njegov MQTT kao gateway uređaji. ThingsBoard je laboratorijski (MQTT preko TLS-a, port 8883,
+[D-017](../../PROJEKT/upravljanje/odluke.md#d-017-laboratorijski-thingsboard)); lokalni iz `docker-compose.yml` (port 1884) je za razvoj. Bez ThingsBoarda rampe rade samo tipkom. Ključevi i
+RPC metode: [komunikacijski ugovor 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md);
 tokovi: [arhitektura](../../PROJEKT/sustav/arhitektura.md).
 
 ## Što je već napravljeno (isprobano na ThingsBoard CE 4.2.1)
@@ -35,7 +36,7 @@ Za varijantu B treba ih doraditi (zadaci dolje); imena podređenih uređaja osta
 ## Pokretanje
 
 Instalacija i provisioning su u [INSTALL.md §4](../INSTALL.md#4-thingsboard-laptop-ili-server-s--4-gb-ram).
-ThingsBoardov MQTT je na portu 1884 (mapiranje u `docker-compose.yml`); na njega se spajaju ESP32 i ALPR s tokenima
+MQTT lokalnog ThingsBoarda je na portu 1884 (mapiranje u `docker-compose.yml`); na njega se spajaju ESP32 i ALPR s tokenima
 gateway uređaja `esp32-spots`, `esp32-gates` i `alpr-service`. Za demonstraciju promijeni lozinku tenanta.
 
 ## Alarmi i obavijesti
@@ -57,11 +58,15 @@ ThingsBoard CE već ima uključeno pravilo *New alarm*, koje šalje obavijest u 
 - ✅ izvoz dashboarda u `dashboards/*.json`
 - ⬜ `provision.py` za varijantu B: gateway uređaji `esp32-spots`, `esp32-gates`, `alpr-service` (oznaka *Is gateway*),
   atributi asseta `Garage` (`policy`, `allowlist`, `acceptThreshold`, `pricingProfile`, `activeSessions`), bez `Garage-Edge`
-- ⬜ rule chain (TBEL): `ARRIVED` → RPC `readPlate` → odluka (prag, format, slobodna mjesta, `ALREADY_INSIDE`,
-  allow-lista) → sesija → RPC `open`; `PRESENT` → `open` (`HOLD_OPEN`); `LEFT` → `close`; izlaz s trajanjem i cijenom;
+- ⬜ rule chain (TBEL): očitanje `plate`/`conf` s `ALPR-Entrance` ili `ALPR-Exit` → odluka (prag, format, slobodna
+  mjesta, `ALREADY_INSIDE`, allow-lista) → sesija → RPC `open`; `present` → `open` (`HOLD_OPEN`); `left` → `close`;
+  izlaz s trajanjem i cijenom;
   presretanje `approve`/`deny`; alarmi `ackTimeout`, `alprFailing`, `manualRequired`, `full`
+- ✅ filter za otvaranje rampe na laboratorijskom ThingsBoardu: neprazan `plate`, format, prag `conf`
+  ([rule-chains/README.md](rule-chains/README.md#filter-za-otvaranje-rampe))
 - ⬜ sve izmjene `activeSessions` kroz asset `Garage` i red sa slijednom obradom (rizik R-22)
-- ⬜ izvesti rule chain kao JSON u `rule-chains/` nakon svake promjene i dodati ga u `provision.py`
+- ⬜ izvesti rule chain kao JSON u `rule-chains/` nakon svake promjene (prvi izvoz 17. 12. 2026) i dodati ga u
+  `provision.py`
 - ⬜ skripta koja kroz MQTT s tokenima pušta slučajeve iz testova `edge/tests/test_decisions.py` i
   `baza/tests/test_sessions.py` i provjerava odluke i cijene (rizik R-20)
 - ⬜ dashboarde prebaciti s uređaja `Garage-Edge` na asset `Garage`; gumbi šalju RPC `approve`/`deny`/`open`/`close` rampama

@@ -9,7 +9,7 @@ Naredbe se pokreću iz mape `SOFTWARE` s aktiviranim `.venv` ([INSTALL.md](../..
 
 Plan je usklađen s varijantom B ([D-014](odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): ESP32 i ALPR
 spajaju se izravno na ThingsBoard na laptopu, a odluke donosi rule chain. Koraci H2, H4, H7, H9 i H10 traže firmware,
-ALPR i rule chain prebačene na [ugovor 2.0](../sustav/komunikacijski-ugovor.md); dok to nije gotovo, isti koraci mogu
+ALPR i rule chain prebačene na [ugovor 2.1](../sustav/komunikacijski-ugovor.md); dok to nije gotovo, isti koraci mogu
 se odraditi po varijanti A (Mosquitto, edge servis), kako je bilo opisano u ranijoj verziji ovog plana.
 
 ## Prije prvog koraka
@@ -21,7 +21,7 @@ se odraditi po varijanti A (Mosquitto, edge servis), kako je bilo opisano u rani
 - ESP32 i ALPR spajaju se na laptop s ThingsBoardom: `MQTT_HOST` = adresa laptopa, port 1884, korisničko ime =
   token gateway uređaja. Na Windowsu u vatrozidu dopusti portove 1884 i 8080 na privatnoj mreži.
 - Uređaj koji još ne postoji emuliraj s laptopa naredbom `mosquitto_pub` i tokenom njegovog gatewaya
-  ([ugovor 2.0, Alati](../sustav/komunikacijski-ugovor.md#alati)).
+  ([ugovor 2.1, Alati](../sustav/komunikacijski-ugovor.md#alati)).
 
 ## Pregled
 
@@ -151,23 +151,23 @@ Prvo na laptopu, gdje se vidi slika, a tek onda na Jetsonu.
    RAZMAK sprema sliku, `q` izlazi. Snimi prvih 10 slika s kamerom na stvarnom položaju.
 4. Detekcija i čitanje novim ALPR-om (YOLO + fast-plate-ocr, upute u `SOFTWARE/alpr`): YOLO uokviri pločicu, a
    OCR vrati registraciju i pouzdanost (najmanja vjerojatnost znaka).
-5. Sven i Lukas skupe ≥ 300 označenih isječaka s obje kamere i izmjere točnost i prag pouzdanosti
+5. Sven i Lukas skupe ≥ 300 označenih isječaka iz obje regije kadra (ulaz, izlaz) i izmjere točnost i prag pouzdanosti
    ([ograničenja ALPR-a](../testiranje/ogranicenja-alpr.md)).
 6. Dolazak vozila: ALPR spojen na ThingsBoard kao `alpr-service`. Autić na zaustavnoj crti → na uređaju
-   `ALPR-Entrance` `presenceEvent: ARRIVED` za manje od 1 s; autić prođe ispod rampe → `LEFT`. Prazna traka i
-   autići na parkiralištu ne smiju dati `ARRIVED`; inače suzi ROI kamere.
+   `ALPR-Entrance` očitanje (`plate`, `conf`) za manje od 2 s; autić prođe ispod rampe → `left`. Prazna traka i
+   autići na parkiralištu ne smiju dati očitanje; inače suzi regiju te rampe (`REGIONS`).
 
 Uspjeh: registracija točna s pouzdanošću iznad praga, a dolazak i odlazak vozila javljaju se u 10 od 10 pokušaja.
 Detekcija ≥ 90 % i 0 pogrešno prihvaćenih čitanja na izmjerenom pragu.
 
 ## H9. Cijeli ulaz kroz ThingsBoard
 
-1. Jetson radi ALPR s obje kamere ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-jetson-orin-nano)), a
+1. Jetson radi ALPR s kamerom koja vidi obje rampe ([INSTALL.md §6](../../SOFTWARE/INSTALL.md#6-edge-računalo-jetson-orin-nano)), a
    oba ESP32 i ALPR spojeni su na ThingsBoard na laptopu.
 2. Autić dođe na ulaz i stane na graničnik.
-3. U *debug* zapisu rule chaina redom: `ALPR-Entrance` `ARRIVED`, RPC `readPlate` i odgovor (registracija i
-   pouzdanost), odluka `GRANTED` na assetu `Garage`, RPC `open` prema `EntranceGate`. Rampa se otvara.
-4. Gurni autić kroz rampu: `ALPR-Entrance` `LEFT`, zatim RPC `close` (`VEHICLE_PASSED`). Rampa se zatvara tek kad
+3. U *debug* zapisu rule chaina redom: očitanje s `ALPR-Entrance` (registracija i pouzdanost), odluka `GRANTED`
+   na assetu `Garage`, RPC `open` prema `EntranceGate`. Rampa se otvara.
+4. Gurni autić kroz rampu: `ALPR-Entrance` `left`, zatim RPC `close` (`VEHICLE_PASSED`). Rampa se zatvara tek kad
    je autić prošao.
 5. Sesija je u atributu `activeSessions` asseta `Garage`.
 

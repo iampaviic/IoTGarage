@@ -5,7 +5,7 @@ Zaduženi: Toma Burgund (vlasnik) i Lovro Gale (pomoć).
 Firmware je napisan za varijantu A (Mosquitto, teme `garage/parking/...`). Odlukom
 [D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b) ESP32 senzora spaja se izravno
 na ThingsBoard kao gateway `esp32-spots`: stanje mjesta `ParkingSpot-0x` šalje na `v1/gateway/telemetry`, a broj
-slobodnih, zauzetih i nepoznatih mjesta kao vlastitu telemetriju ([ugovor 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md)).
+slobodnih, zauzetih i nepoznatih mjesta kao vlastitu telemetriju ([ugovor 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md)).
 Filtar, LED traka i serijske naredbe ostaju isti; NTP više nije potreban.
 
 ## Što je već napravljeno
@@ -39,7 +39,7 @@ Stanje mjesta se šalje kad se promijeni, svakih 30 s i nakon svakog ponovnog sp
 
 Iznad mjesta je jedna WS2812B traka (60 LED/m, 39 LED, GPIO25). Svako mjesto ima jednu ledicu na sredini mjesta
 (`SPOT_LED[]` u `config.h`): zelena = slobodno, crvena = zauzeto, plava = senzor ne radi (`UNKNOWN`). Ostale ledice
-su ugašene. Ako se traka zalijepi drukčije, promijeni samo `SPOT_LED[]` (serijski `status` ispiše indekse). Ključevi telemetrije su u [komunikacijskom ugovoru 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md#uređaji-i-telemetrija) (varijanta A: [ugovor 1.1](../../PROJEKT/sustav/komunikacijski-ugovor-v1.md#stanje-parkirnog-mjesta)).
+su ugašene. Ako se traka zalijepi drukčije, promijeni samo `SPOT_LED[]` (serijski `status` ispiše indekse). Ključevi telemetrije su u [komunikacijskom ugovoru 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md#uređaji-i-telemetrija) (varijanta A: [ugovor 1.1](../../PROJEKT/sustav/komunikacijski-ugovor-v1.md#stanje-parkirnog-mjesta)).
 
 ## Brzi start
 

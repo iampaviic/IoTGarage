@@ -14,7 +14,7 @@ API-ja ([Alati](../sustav/komunikacijski-ugovor.md#alati)); dok je nema, oznaka 
 
 | ID | test | tip | koraci / automatski test | očekivano |
 |---|---|---|---|---|
-| TC-C01 | sve poruke poštuju ugovor 2.0 | A, H | ⬜ skripta rule chaina; na maketi tijekom cijelog demo scenarija *Latest telemetry* uređaja i asseta `Garage` te *Events* rule chaina (debug) | samo ključevi iz ugovora, 0 grešaka u čvorovima |
+| TC-C01 | sve poruke poštuju ugovor 2.1 | A, H | ⬜ skripta rule chaina; na maketi tijekom cijelog demo scenarija *Latest telemetry* uređaja i asseta `Garage` te *Events* rule chaina (debug) | samo ključevi iz ugovora, 0 grešaka u čvorovima |
 | TC-C02 | primjer svake poruke odgovara shemi *(A)* | A | `ugovor/tests/test_contract.py` (ugovor 1.1) | prolaz |
 | TC-P01 | privatnost | R | provjeri: samo izmišljene pločice, ALPR ne sprema pune slike (`SAVE_CROPS` isključen), TTL u ThingsBoardu, aktivna sesija se briše pri izlasku | sve ispunjeno |
 
@@ -43,11 +43,11 @@ API-ja ([Alati](../sustav/komunikacijski-ugovor.md#alati)); dok je nema, oznaka 
 |---|---|---|---|---|
 | TC-A01 | kamera snima vozilo | H | `SAVE_CROPS=1` u `SOFTWARE/alpr` | pločica oštra i u kadru na graničniku |
 | TC-A02 | detekcija ≥ 90 % | A, H | snimke s kamera makete, ručno označene | ≥ 90 % na kontroliranom skupu |
-| TC-A03 | vrijeme obrade | A | zapis ALPR-a (`processingMs` u odgovoru na `readPlate`) | ukupno < 2 s na Jetsonu |
-| TC-A04 | dolazak i odlazak vozila (kamera) | H | na maketi 10 dolazaka po rampi; *Latest telemetry* `ALPR-Entrance`/`ALPR-Exit` | svaki dolazak `ARRIVED` < 1 s, svaki prolazak `LEFT`; prazna traka i parkirani autići nikad `ARRIVED` |
+| TC-A03 | vrijeme obrade | A | zapis ALPR-a: od pojave pločice do slanja očitanja | ukupno < 2 s na Jetsonu |
+| TC-A04 | dolazak i odlazak vozila (kamera) | H | na maketi 10 dolazaka po rampi; *Latest telemetry* `ALPR-Entrance`/`ALPR-Exit` | svaki dolazak jedno očitanje (`plate`, `conf`) < 2 s, svaki prolazak `left`; prazna traka i parkirani autići nikad očitanje |
 | TC-O01 | tablica točnosti OCR-a | A, H | `python ocr.py` u testnom načinu na `testdata/crops` i na snimkama makete | ≥ 90 % točno pročitano (16.12.: 98/107) |
 | TC-O02 | nema pogrešno prihvaćenih | A, H | isto, s pragom 0,95 na najmanjoj vjerojatnosti znaka | **0** pogrešno prihvaćenih (16.12.: 0/9) |
-| TC-O03 | nikad otvaranje ispod praga | A | ⬜ skripta rule chaina: `readPlate` s `ocrConfidence` ispod i iznad `acceptThreshold` u svim kombinacijama; *(A)* `SOFTWARE/edge/tests/test_decisions.py::test_never_opens_below_accept_threshold` | ispod praga uvijek `MANUAL_REQUIRED`, rampa zatvorena |
+| TC-O03 | nikad otvaranje ispod praga | A | ⬜ skripta rule chaina: očitanje s `conf` ispod i iznad `acceptThreshold` u svim kombinacijama; *(A)* `SOFTWARE/edge/tests/test_decisions.py::test_never_opens_below_accept_threshold` | ispod praga uvijek `MANUAL_REQUIRED`, rampa zatvorena |
 | TC-O04 | registracija u ASCII i provjera formata | A | ⬜ test ALPR-a (`Č` → `C`, razmaci i crtice uklonjeni, nevaljan format → `INVALID_FORMAT`) | prolaz |
 
 ## Sesije i naplata (Lovro)
@@ -72,7 +72,7 @@ skripti mora davati iste cijene kao `pricing.py` ([pravilo naplate](../sustav/mo
 |---|---|---|---|---|
 | TC-I01 | **dopuštena registracija** – cijeli ulaz → parkiranje → izlaz | A, S, H | ⬜ skripta rule chaina; na maketi demo koraci 1–13; *(A)* `test_e2e.py::test_entry_park_exit_creates_complete_session` | `GRANTED`, sesija s trajanjem i cijenom; vrijeme zaustavljanje → otvaranje < 3 s |
 | TC-I02 | **nepoznata registracija** (policy `allowlist`) | A, H | ⬜ skripta rule chaina; *(A)* `test_access_control.py::test_allowlist_policy` | `DENIED NOT_ON_ALLOWLIST`, rampa zatvorena |
-| TC-I03 | nesigurno očitanje → ručno | A, S | ⬜ skripta: `readPlate` s `ocrConfidence` 0,80; gumb "Ručno odobri ulaz" | `MANUAL_REQUIRED`, alarm, ručno odobrenje bilježi operatera |
+| TC-I03 | nesigurno očitanje → ručno | A, S | ⬜ skripta: očitanje s `conf` 0,80; gumb "Ručno odobri ulaz" | `MANUAL_REQUIRED`, alarm, ručno odobrenje bilježi operatera |
 | TC-I04 | **potpuno puna garaža** | A, H | ⬜ skripta rule chaina; na maketi napuni sva mjesta | `DENIED GARAGE_FULL`, alarm "Garaža puna" |
 | TC-I05 | **izlazak bez aktivne sesije** | A, S, H | ⬜ skripta rule chaina; *(A)* `test_exit_without_session_is_denied` | `DENIED NO_ACTIVE_SESSION` |
 | TC-I06 | **prazna garaža** | H | sva mjesta prazna, restart sustava | sažetak: sva slobodna, dashboard zelen |
@@ -85,7 +85,7 @@ skripti mora davati iste cijene kao `pricing.py` ([pravilo naplate](../sustav/mo
 | TC-I13 | **ulazak bez odgovarajućeg izlaska** (isto vozilo ponovno na ulazu) | A, H | ⬜ skripta rule chaina | `DENIED ALREADY_INSIDE` (operater može razriješiti) |
 | TC-I14 | **prekid Wi-Fi-ja** | H | ugasi Wi-Fi 1 min | rampe rade samo tipkom; nakon povratka uređaji se sami spoje i stanja su točna |
 | TC-I15 | **loše osvjetljenje** | H | ugasi stropno svjetlo, 10 dolazaka | izmjeriti udio `GRANTED`/`MANUAL_REQUIRED`, 0 pogrešnih |
-| TC-I16 | **nečitljiva pločica** | A, S, H | ⬜ skripta: `readPlate` → `NO_PLATE`; na maketi prekrij pločicu | `MANUAL_REQUIRED`, rampa zatvorena, alarm |
+| TC-I16 | **nečitljiva pločica** | A, S, H | ⬜ skripta: očitanje s praznim `plate`; na maketi prekrij pločicu | `MANUAL_REQUIRED`, rampa zatvorena, alarm |
 | TC-I17 | rampa ne potvrđuje | A, S | ⬜ skripta: emulirani `esp32-gates` ne odgovara na RPC | RPC istekne nakon 3 s, alarm "Rampa ne potvrđuje naredbe" |
 
 ## ThingsBoard (Anja)

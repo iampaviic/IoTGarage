@@ -2,7 +2,7 @@
 
 Odabrana je varijanta B ([D-014](../upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): uređaji
 šalju podatke izravno ThingsBoardu, a rule chain donosi odluke. Ključevi telemetrije i RPC metode opisani su u
-[komunikacijskom ugovoru 2.0](komunikacijski-ugovor.md). Entitete stvara `SOFTWARE/thingsboard/provision/provision.py`,
+[komunikacijskom ugovoru 2.1](komunikacijski-ugovor.md). Entitete stvara `SOFTWARE/thingsboard/provision/provision.py`,
 koji za varijantu B treba doraditi (gateway uređaji, atributi asseta, uvoz rule chaina).
 
 ## Asset
@@ -20,7 +20,7 @@ koji za varijantu B treba doraditi (gateway uređaji, atributi asseta, uvoz rule
 | esp32-gates | GateController (gateway) | vlastiti token | `rssi`, `uptimeS`, `fwVersion` | – |
 | EntranceGate, ExitGate | Gate | `esp32-gates` | `state`, `stateCode` (0 CLOSED, 1 OPENING, 2 OPEN, 3 CLOSING), `source`, `lastReason`; rule chain dodaje `ackTimeout` | `gate`, `name` |
 | alpr-service | AlprService (gateway) | vlastiti token | `uptimeS`, `version`, `cameraOk` | – |
-| ALPR-Entrance, ALPR-Exit | ALPR | `alpr-service` | `vehiclePresent`, `presenceEvent`, `detectionConfidence`; rule chain nakon svakog `readPlate` sprema `plate`, `status`, `ocrConfidence`, `processingMs`, `alprFailing` | `gate`, `name` |
+| ALPR-Entrance, ALPR-Exit | ALPR | `alpr-service` | `plate`, `conf`, `present`, `left`; rule chain dodaje `alprFailing` | `gate`, `name` |
 
 Uređaj `Garage-Edge` (gateway bridgea) i uređaji `access-control` i `tb-bridge` pripadaju varijanti A i u
 varijanti B se ne stvaraju.
@@ -35,7 +35,7 @@ uređaja `Garage-Edge`.
 |---|---|---|---|---|
 | profil ParkingSpot | Senzor mjesta ne radi | MAJOR | `sensorStatus` ∉ {OK, SIMULATED} | `sensorStatus` ∈ {OK, SIMULATED} |
 | profil Gate | Rampa ne potvrđuje naredbe | MAJOR | `ackTimeout = true` (RPC `open`/`close` istekao) | `ackTimeout = false` (sljedeći uspješan RPC) |
-| profil ALPR | ALPR uzastopno ne uspijeva | MAJOR | `alprFailing = true` (3 nepouzdana ili neuspjela `readPlate` zaredom) | `alprFailing = false` |
+| profil ALPR | ALPR uzastopno ne uspijeva | MAJOR | `alprFailing = true` (3 nesigurna ili nečitljiva očitanja zaredom na istoj rampi) | `alprFailing = false` |
 | asset Garage | Garaža puna | WARNING | `full = true` | `full = false` |
 | asset Garage | Potrebna ručna intervencija | WARNING | `manualRequired = true` | operater odluči |
 | profili gatewaya | Uređaj nije dostupan | MAJOR | atribut `active = false` (ThingsBoard ga postavlja nakon *inactivity timeouta*) | `active = true` |

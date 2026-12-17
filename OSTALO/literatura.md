@@ -8,7 +8,7 @@ spremaju se u `OSTALO/Literatura/` (samo na GitLabu, vidi [materijale od nastavn
 - ThingsBoard CE – dokumentacija: https://thingsboard.io/docs/
 - ThingsBoard – Gateway MQTT API (ESP32 i ALPR kao gateway uređaji): https://thingsboard.io/docs/reference/gateway-mqtt-api/
 - ThingsBoard – MQTT Device API: https://thingsboard.io/docs/reference/mqtt-api/
-- ThingsBoard – RPC (naredbe rampama, `readPlate`): https://thingsboard.io/docs/user-guide/rpc/
+- ThingsBoard – RPC (naredbe rampama `open` i `close`): https://thingsboard.io/docs/user-guide/rpc/
 - ThingsBoard – Rule Engine (odluke, sesije, naplata): https://thingsboard.io/docs/user-guide/rule-engine-2-0/overview/
 - ThingsBoard – TBEL (skripte u rule chainu): https://thingsboard.io/docs/user-guide/tbel/
 - ThingsBoard – REST API (mobilna aplikacija): https://thingsboard.io/docs/reference/rest-api/

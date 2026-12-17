@@ -1,7 +1,7 @@
 # garage_contract – komunikacijski ugovor kao Python paket
 
 > **Varijanta A – ne koristi se u demonstraciji.** Odabrana je varijanta B
-> ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): uređaji razgovaraju izravno s ThingsBoardom po [ugovoru 2.0](../../PROJEKT/sustav/komunikacijski-ugovor.md); ovaj paket je ugovor 1.1.
+> ([D-014](../../PROJEKT/upravljanje/odluke.md#d-014-odluke-donosi-thingsboard-varijanta-b)): uređaji razgovaraju izravno s ThingsBoardom po [ugovoru 2.1](../../PROJEKT/sustav/komunikacijski-ugovor.md); ovaj paket je ugovor 1.1.
 > Ovaj kod ostaje kao referenca, za testove i simulaciju te kao rezerva za demonstraciju.
 
 ```bash

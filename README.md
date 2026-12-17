@@ -61,8 +61,8 @@ Rezultati svih testova (automatskih, u simulaciji i na maketi) vode se u
 flowchart LR
   S[ESP32 senzora<br/>6x HC-SR04, LED traka] -- telemetrija --> TB
   R[ESP32 rampi<br/>2x servo, tipke] <-- telemetrija, RPC --> TB
-  C[2x USB kamera] --> A[ALPR: YOLO + OCR<br/>+ dolazak vozila]
-  A <-- telemetrija, RPC readPlate --> TB
+  C[USB kamera<br/>ulaz lijevo, izlaz desno] --> A[ALPR: YOLO + OCR<br/>+ dolazak vozila]
+  A -- očitanje, present, left --> TB
   TB --> APP[Mobilna aplikacija]
   subgraph Edge računalo: Jetson Orin Nano
     A
