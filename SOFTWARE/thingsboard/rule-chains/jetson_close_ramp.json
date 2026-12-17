@@ -57,7 +57,7 @@
       },
       {
         "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
-        "name": "Filter Jetson Car Left",
+        "name": "Filter: vozilo otišlo (left)",
         "debugSettings": {
           "failuresEnabled": false,
           "allEnabled": false,
@@ -68,7 +68,7 @@
         "configurationVersion": 0,
         "configuration": {
           "scriptLang": "JS",
-          "jsScript": "var isJetson = metadata.deviceName === 'Jetson-Nano';\r\nvar hasLeft = typeof msg.left !== 'undefined' && msg.left !== null && msg.left !== '';\r\nreturn isJetson && hasLeft;",
+          "jsScript": "// Zatvaranje rampe: vozilo je otišlo (left), s Jetsona ili s podređenog uređaja rampe\n// (ALPR kao gateway, ugovor 2.1). Prazan left (nečitljivo vozilo) ne zatvara, jer rampa\n// za nečitljivo vozilo nije otvorena automatski.\nvar ALPR_DEVICES = ['Jetson-Nano', 'ALPR-Entrance', 'ALPR-Exit'];\nreturn ALPR_DEVICES.indexOf(metadata.deviceName) >= 0 &&\n    typeof msg.left === 'string' && msg.left !== '';\n",
           "tbelScript": ""
         },
         "additionalInfo": {

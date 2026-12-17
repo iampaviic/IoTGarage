@@ -1,6 +1,7 @@
-"""The open-ramp rule chain opens the ramp only for a reliable plate read (contract 2.1).
+"""The ramp rule chains react only to what contract 2.1 says: the open-ramp chain to a
+reliable plate read, the close-ramp chain to a car that left.
 
-Runs the filter node's script from the exported rule chain in Node.js, the way
+Runs each filter node's script from the exported rule chain in Node.js, the way
 ThingsBoard runs a JS filter: as a function body with (msg, metadata, msgType).
 Skipped where Node.js is not installed.
 """
@@ -14,6 +15,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHAINS = os.path.join(HERE, "..", "rule-chains")
 OPEN_CHAIN = os.path.join(CHAINS, "jetson_lpr_open_ramp.json")
+CLOSE_CHAIN = os.path.join(CHAINS, "jetson_close_ramp.json")
 NODE = shutil.which("node")
 
 RUNNER = r"""
@@ -53,24 +55,47 @@ CASES = [
 ]
 
 
+CLOSE_CASES = [
+    # (name, msg, metadata, closes the ramp?)
+    ("left from Jetson-Nano", {"left": "VU819SZ"}, JETSON, True),
+    ("left from ALPR-Entrance", {"left": "VU819SZ"}, {"deviceName": "ALPR-Entrance"}, True),
+    ("left from ALPR-Exit", {"left": "VU819SZ"}, {"deviceName": "ALPR-Exit"}, True),
+    ("unreadable car left", {"left": ""}, JETSON, False),
+    ("plate read", {"plate": "VU819SZ", "conf": 0.99}, JETSON, False),
+    ("present", {"present": "VU819SZ"}, {"deviceName": "ALPR-Exit"}, False),
+    ("left from another device", {"left": "VU819SZ"}, {"deviceName": "ParkingSpot01"}, False),
+]
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
-@pytest.mark.skipif(NODE is None, reason="Node.js not installed")
-def test_open_ramp_filter():
-    payload = json.dumps([[msg, md] for _, msg, md, _ in CASES])
-    out = subprocess.run([NODE, "-e", RUNNER, OPEN_CHAIN], input=payload.encode("utf-8"),
+def run_filter(chain, cases):
+    payload = json.dumps([[msg, md] for _, msg, md, _ in cases])
+    out = subprocess.run([NODE, "-e", RUNNER, chain], input=payload.encode("utf-8"),
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
     got = json.loads(out.stdout.decode("utf-8"))
-    wrong = [(name, want, g) for (name, _, _, want), g in zip(CASES, got) if g is not want]
+    return [(name, want, g) for (name, _, _, want), g in zip(cases, got) if g is not want]
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js not installed")
+def test_open_ramp_filter():
+    wrong = run_filter(OPEN_CHAIN, CASES)
     assert not wrong, "filter decisions (case, expected, got): %r" % wrong
 
 
-def test_open_ramp_filter_feeds_the_rpc():
+@pytest.mark.skipif(NODE is None, reason="Node.js not installed")
+def test_close_ramp_filter():
+    wrong = run_filter(CLOSE_CHAIN, CLOSE_CASES)
+    assert not wrong, "filter decisions (case, expected, got): %r" % wrong
+
+
+@pytest.mark.parametrize("chain", [OPEN_CHAIN, CLOSE_CHAIN])
+def test_ramp_filter_feeds_the_rpc(chain):
     """Only the filter's True output may lead to the ramp RPC."""
-    meta = load(OPEN_CHAIN)["metadata"]
+    meta = load(chain)["metadata"]
     nodes = meta["nodes"]
     first = meta["firstNodeIndex"]
     assert nodes[first]["type"].endswith("TbJsFilterNode")
