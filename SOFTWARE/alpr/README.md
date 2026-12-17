@@ -31,6 +31,7 @@ kamera izlaz ─┤
 | `main.py` | Cijeli pipeline: konfiguracija, kamere, detektor, praćenje, predaja OCR-u, MJPEG stream, glavna petlja |
 | `ocr.py` | OCR dio: `load()` i `read_plate(crop)`, plus testni način s mjerenjem točnosti. **`read_plate` je trenutno stub – ovdje ide OCR.** |
 | `run.sh` | Pokreće Docker kontejner `alpr-dev` s kamerom/kamerama i pokreće `main.py` (ili zadanu naredbu) |
+| `deploy/garage-alpr.service`, `deploy/install_autostart.sh` | Automatsko pokretanje pri uključenju Jetsona (systemd servis) i jednokratno postavljanje, vidi Automatsko pokretanje |
 | `Dockerfile`, `requirements.txt` | Image `alpr-dev` (temeljen na `ultralytics/ultralytics:latest-jetson-jetpack6`) |
 | `models/plate.pt` | YOLO detektor tablica – **nije u gitu**, vidi Postavljanje |
 | `models/plate.engine` | TensorRT verzija detektora (brža) – **nije u gitu**, gradi se na Jetsonu, vidi Postavljanje |
@@ -73,9 +74,10 @@ kamera izlaz ─┤
    i postavi `ENTRY_CAM` (i `EXIT_CAM`) u `run.sh`. Unutar kontejnera vide se kao
    `/dev/video-entry` i `/dev/video-exit`.
 
-   **Dodavanje izlazne kamere:** postavi `EXIT_CAM` u `run.sh`, dodaj redak
-   `--device "$EXIT_CAM":/dev/video-exit` i odkomentiraj redak `"exit"` u
-   `CAMERAS` u `main.py`.
+   **Dodavanje izlazne kamere:** postavi `EXIT_CAM` u `run.sh` i odkomentiraj redak
+   `"exit"` u `CAMERAS` u `main.py`.
+5. **Automatsko pokretanje:** `sudo bash deploy/install_autostart.sh`, vidi
+   Automatsko pokretanje.
 
 ## Pokretanje
 
@@ -87,7 +89,11 @@ sudo ./run.sh python3 ocr.py testdata/crops/   # ili pokreni bilo koju naredbu u
 
 Zaustavljanje s **Ctrl+C** (ili `docker stop`); sve se uredno gasi. Ulazna kamera
 mora biti spojena i kad se pokreće skripta koja je ne koristi, jer je `run.sh`
-uvijek dodaje kontejneru.
+uvijek dodaje kontejneru; ako nije, `run.sh` ispiše spojene kamere i izađe.
+
+Ako je uključeno automatsko pokretanje, ALPR već radi u pozadini i drži kameru. Prije
+ručnog pokretanja zaustavi ga (`sudo systemctl stop garage-alpr`), a na kraju ponovno
+pokreni (`sudo systemctl start garage-alpr`).
 
 Kontejner radi kao root, pa `run.sh` nakon zaustavljanja vraća datoteke koje je
 stvorio (`crops/`, `testdata/`, `models/`) korisniku koji je pokrenuo `sudo`, kako bi
@@ -118,6 +124,51 @@ sudo SAVE_CROPS=1 PLATE_CONF=0.5 ./run.sh
 | `PORT` | `8000` | Port streama |
 
 Novu varijablu treba dodati i u `ENV_VARS` u `run.sh`, inače neće stići do kontejnera.
+
+## Automatsko pokretanje (plug and play)
+
+Nakon jednokratnog postavljanja ALPR se pokreće sam pri svakom uključenju Jetsona, bez
+tipkovnice, prijave i SSH-a. Pokreće ga systemd servis `garage-alpr`
+(`deploy/garage-alpr.service`), koji poziva isti `run.sh`.
+
+Postavljanje, jednom, nakon koraka 1–4 iz Postavljanja:
+```bash
+sudo bash deploy/install_autostart.sh
+```
+Skripta provjeri Docker (i uključi ga pri pokretanju), NVIDIA runtime, image `alpr-dev`
+(izgradi ga ako ne postoji), model, kameru i GPU u kontejneru, `gate.py` i `tb.env` te
+spaja li se Jetson sam na mrežu, a zatim instalira i pokrene servis. Smije se pokrenuti
+ponovno, npr. nakon premještanja mape ili promjene kamere.
+
+Što servis radi:
+- pri uključenju čeka Docker i mrežu, pa pokrene `run.sh`
+- ako kamera još nije spojena, `run.sh` izađe, a servis pokušava ponovno svakih 5 s
+- ako se `main.py` sruši ili kamera 10 s ne šalje slike (`CAMERA_TIMEOUT`, npr. izvučen
+  USB kabel), servis ga nakon 5 s ponovno pokrene
+- ispis ide u journal
+
+| Naredba | Što radi |
+|---|---|
+| `systemctl status garage-alpr` | radi li ALPR |
+| `journalctl -u garage-alpr -f` | ispis uživo (`Running.`, `[camera:entry] first frame`, očitanja) |
+| `sudo systemctl stop garage-alpr` | zaustavi do sljedećeg uključenja (npr. prije `./run.sh`) |
+| `sudo systemctl start garage-alpr` | ponovno pokreni |
+| `sudo systemctl disable --now garage-alpr` | isključi automatsko pokretanje |
+
+Nakon promjene koda (`main.py`, `ocr.py`) dovoljno je `sudo systemctl restart garage-alpr`,
+jer se mapa montira u kontejner. Nakon promjene `requirements.txt` ponovno izgradi image.
+Opcije iz tablice gore servis ne dobiva od `sudo`; postavljaju se s
+`sudo systemctl edit garage-alpr`, npr. `[Service]` i ispod `Environment=PLATE_CONF=0.5`.
+
+Jetson se mora sam spojiti na mrežu makete: spremljena Wi-Fi mreža s automatskim
+spajanjem (`nmcli connection modify <ime> connection.autoconnect yes`). Skripta upozori
+ako takve nema. Ako se TensorRT engine ne učita (npr. nakon nadogradnje JetPacka),
+`main.py` se ruši pri svakom pokretanju; tada ga obriši i ponovi export (Postavljanje,
+korak 3).
+
+Provjera (TC-A05): isključi i uključi napajanje Jetsona i ne diraj ništa. Kad se digne,
+`journalctl -u garage-alpr` pokazuje `Running.` i `first frame`, a stream na portu 8000
+radi. Zatim izvuci USB kameru na 15 s i vrati je: ALPR se sam ponovno pokrene.
 
 ## Kako rade detekcija i praćenje
 
@@ -221,7 +272,7 @@ pokrene sa stvarnim vozilima, takvi isječci sadrže tuđe tablice i ne smiju se
 
 ## Stanje
 
-- Gotovo: snimanje s više kamera, YOLO detekcija tablica s TensorRT engineom
+- Gotovo: automatsko pokretanje pri uključenju Jetsona (systemd), snimanje s više kamera, YOLO detekcija tablica s TensorRT engineom
   (cijeli pipeline ~35 FPS), praćenje po kameri s najboljim isječkom po vozilu, predaja
   OCR-u (red čekanja + radna dretva), stub `ocr.py` s testnim načinom, 106 označenih
   testnih isječaka.

@@ -9,8 +9,9 @@ Odluke donosi ThingsBoard (rule chain) na laptopu u lokalnoj mreži makete ([D-0
    Otvori `http://localhost:8080` → *Dashboards* → **Garaža – nadzor**.
 2. Uključi maketu sklopkom (5 V adapter): na LED traci zasvijetli ledica svakog mjesta, rampe se zatvore,
    ESP32 se spoje na ThingsBoard (laptop, port 1884).
-3. Uključi edge računalo (Jetson Orin Nano) s obje kamere. ALPR kontejner se pokreće sam (Docker
-   `restart: unless-stopped`) i spaja na ThingsBoard kao uređaj `alpr-service`.
+3. Uključi edge računalo (Jetson Orin Nano) s kamerom. ALPR se pokreće sam (systemd servis `garage-alpr`,
+   postavlja se jednom: [Automatsko pokretanje](../../SOFTWARE/alpr/README.md#automatsko-pokretanje-plug-and-play))
+   i spaja na ThingsBoard kao uređaj `alpr-service`. Ako kamera nije spojena, ALPR čeka i krene čim je spojiš.
 4. Nakon ~30 s: na dashboardu su `esp32-spots`, `esp32-gates` i `alpr-service` aktivni, sva mjesta imaju boju
    (zeleno/crveno), rampe "zatvorena", broj slobodnih mjesta je točan.
 
@@ -62,8 +63,11 @@ mosquitto_pub -h <laptop> -p 1884 -u <TOKEN> -t v1/gateway/telemetry -m '<JSON>'
 mosquitto_sub -h <laptop> -p 1884 -u <TOKEN> -t v1/gateway/rpc -v                  # što ThingsBoard šalje uređaju
 ```
 
-Na Jetsonu: `docker ps` i `docker logs -f <ALPR kontejner>` (stanje i zapis ALPR servisa).
+Na Jetsonu: `systemctl status garage-alpr` i `journalctl -u garage-alpr -f` (stanje i zapis ALPR-a). Prije ručnog
+pokretanja ALPR-a (`run.sh`) zaustavi servis: `sudo systemctl stop garage-alpr`.
 
 ## 3.5 Gašenje
 Ugasi edge računalo (`sudo shutdown -h now`), zatim maketu sklopkom, na kraju ThingsBoard (`docker compose down`).
+I kad se Jetson ugasi samo isključenjem napajanja, ALPR se pri sljedećem uključenju digne sam, ali uredno gašenje
+čuva podatkovni disk Jetsona.
 Aktivne sesije ostaju u atributu `activeSessions` asseta `Garage`.

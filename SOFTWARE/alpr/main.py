@@ -24,6 +24,7 @@ Sections:
 import os
 import queue
 import signal
+import sys
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -58,6 +59,9 @@ CAMERAS = {
 }
 FRAME_WIDTH = 1280
 FRAME_HEIGHT = 720
+# No new frame from a camera for this long (unplugged, USB glitch) -> exit with an error,
+# so the systemd service (deploy/garage-alpr.service) starts ALPR again with the camera.
+CAMERA_TIMEOUT = 10.0
 
 # Detector
 # Uses the TensorRT engine if it has been built (see README), otherwise the PyTorch model.
@@ -122,13 +126,20 @@ class Camera:
 
         self._frame = None
         self._frame_id = 0
+        self._last_frame_time = time.time()
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._loop, name=f"camera-{name}")
+        # daemon: a read that hangs (camera unplugged) can't keep the program from exiting
+        self._thread = threading.Thread(target=self._loop, name=f"camera-{name}", daemon=True)
 
     def start(self):
+        self._last_frame_time = time.time()
         self._thread.start()
         return self
+
+    def seconds_since_frame(self):
+        """Seconds since the last frame (or since start(), before the first one)."""
+        return time.time() - self._last_frame_time
 
     def latest(self):
         """Return (frame, frame_id) of the newest frame (frame is None until the first one)."""
@@ -139,6 +150,9 @@ class Camera:
         self._stop.set()
         if self._thread.is_alive():
             self._thread.join(timeout=3)
+        if self._thread.is_alive():        # stuck in read(): releasing now could crash or hang
+            print(f"[camera:{self.name}] not responding, not released", flush=True)
+            return
         self.cap.release()
         print(f"[camera:{self.name}] stopped", flush=True)
 
@@ -159,6 +173,7 @@ class Camera:
             with self._lock:
                 self._frame = frame
                 self._frame_id += 1
+            self._last_frame_time = time.time()
 
             # measure real camera FPS every 5 s
             count += 1
@@ -603,6 +618,7 @@ def _on_sigterm(*_):          # treat `docker stop` like Ctrl+C
 
 
 def main():
+    """Returns the exit code: 0 after Ctrl+C / docker stop, 1 when a camera stopped sending frames."""
     signal.signal(signal.SIGTERM, _on_sigterm)
     print("CUDA available:", torch.cuda.is_available(), flush=True)
 
@@ -616,7 +632,7 @@ def main():
         print(f"[crops] saving best crops to {BEST_CROP_DIR.relative_to(BASE_DIR)}/{label}",
               flush=True)
 
-    cameras, server = [], None
+    cameras, server, exit_code = [], None, 0
     ocr_worker = OCRWorker(OCR_QUEUE_SIZE).start()
     try:
         for name, device in CAMERAS.items():
@@ -629,6 +645,13 @@ def main():
         views = {cam.name: None for cam in cameras}   # latest annotated frame per camera
         last_save, fps = 0.0, 0.0
         while True:
+            stale = [cam.name for cam in cameras if cam.seconds_since_frame() > CAMERA_TIMEOUT]
+            if stale:
+                print(f"[camera:{','.join(stale)}] no frames for {CAMERA_TIMEOUT:.0f} s, "
+                      f"exiting (the garage-alpr service starts ALPR again)", flush=True)
+                exit_code = 1
+                break
+
             # collect a new frame from every camera that has one
             items = []
             for cam in cameras:
@@ -679,8 +702,9 @@ def main():
         for cam in cameras:
             cam.stop()
         ocr_worker.stop()
-        print("Stopped cleanly.", flush=True)
+        print("Stopped cleanly." if exit_code == 0 else "Stopped (camera lost).", flush=True)
+    return exit_code
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

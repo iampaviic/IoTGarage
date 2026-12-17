@@ -1,0 +1,27 @@
+# systemd service: ALPR starts by itself at every boot of the Jetson (plug and play).
+# Installed by deploy/install_autostart.sh, which replaces the path below with the real alpr/ folder.
+#   systemctl status garage-alpr          is it running?
+#   journalctl -u garage-alpr -f          live log
+#   sudo systemctl stop garage-alpr       stop (e.g. before ./run.sh by hand); starts again at the next boot
+[Unit]
+Description=IoT Garage ALPR (camera, YOLO, OCR) in Docker
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+# keep retrying for as long as it takes (e.g. the camera is plugged in later)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=CONTAINER_NAME=garage-alpr
+# a container left over from a power cut would block the name
+ExecStartPre=-/usr/bin/docker rm -f garage-alpr
+ExecStart=/home/garage/IoTGarage/SOFTWARE/alpr/run.sh
+ExecStop=-/usr/bin/docker stop -t 15 garage-alpr
+# run.sh exits when the camera is missing, main.py when it crashes or the camera stops sending frames
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -45,6 +45,7 @@ API-ja ([Alati](../sustav/komunikacijski-ugovor.md#alati)); dok je nema, oznaka 
 | TC-A02 | detekcija ≥ 90 % | A, H | snimke s kamera makete, ručno označene | ≥ 90 % na kontroliranom skupu |
 | TC-A03 | vrijeme obrade | A | zapis ALPR-a: od pojave pločice do slanja očitanja | ukupno < 2 s na Jetsonu |
 | TC-A04 | dolazak i odlazak vozila (kamera) | H | na maketi 10 dolazaka po rampi; *Latest telemetry* `ALPR-Entrance`/`ALPR-Exit` | svaki dolazak jedno očitanje (`plate`, `conf`) < 2 s, svaki prolazak `left`; prazna traka i parkirani autići nikad očitanje |
+| TC-A05 | automatsko pokretanje i oporavak ALPR-a | H | servis `garage-alpr` uključen; isključi i uključi napajanje Jetsona bez tipkovnice i SSH-a; zatim izvuci USB kameru 15 s i vrati je | ALPR radi bez ičije intervencije (`journalctl -u garage-alpr`: `Running.`, `first frame`), izmjereno vrijeme od uključenja; nakon vraćanja kamere se sam ponovno pokrene |
 | TC-O01 | tablica točnosti OCR-a | A, H | `python ocr.py` u testnom načinu na `testdata/crops` i na snimkama makete | ≥ 90 % točno pročitano (16.12.: 98/107) |
 | TC-O02 | nema pogrešno prihvaćenih | A, H | isto, s pragom 0,95 na najmanjoj vjerojatnosti znaka | **0** pogrešno prihvaćenih (16.12.: 0/9) |
 | TC-O03 | nikad otvaranje ispod praga | A | ⬜ skripta rule chaina: očitanje s `conf` ispod i iznad `acceptThreshold` u svim kombinacijama; *(A)* `SOFTWARE/edge/tests/test_decisions.py::test_never_opens_below_accept_threshold` | ispod praga uvijek `MANUAL_REQUIRED`, rampa zatvorena |
@@ -79,7 +80,7 @@ skripti mora davati iste cijene kao `pricing.py` ([pravilo naplate](../sustav/mo
 | TC-I07 | neispravan senzor se ne broji | A, S | ⬜ skripta: jedno mjesto `UNKNOWN`; *(A)* e2e `test_broken_sensor_is_not_counted_as_free` | `unknownSpots` ≥ 1, slobodna = samo `FREE` |
 | TC-I08 | **prekid ThingsBoarda** | R, H | `docker compose stop` na laptopu, vozilo dođe, tipka na rampi, `start` | nema automatske odluke; tipka otvara, rampa se zatvara nakon 10 s; nakon povratka uređaji se sami spoje |
 | TC-I09 | **restart ESP32** | H | reset oba ESP32 | < 30 s sve radi, stanja ponovno poslana |
-| TC-I10 | **restart Jetsona i laptopa** | H | `sudo reboot` na Jetsonu; restart laptopa | ALPR i ThingsBoard se sami pokrenu (Docker `restart: unless-stopped`), aktivne sesije ostaju u assetu `Garage` |
+| TC-I10 | **restart Jetsona i laptopa** | H | `sudo reboot` na Jetsonu; restart laptopa | ALPR (systemd servis `garage-alpr`) i ThingsBoard se sami pokrenu, aktivne sesije ostaju u assetu `Garage` |
 | TC-I11 | simulacijski način | A, S | ⬜ emulator uređaja prema ThingsBoardu; *(A)* `simulacija.py --broker`, e2e testovi | 0 kršenja ugovora |
 | TC-I12 | **vozilo predugo ispod rampe** | H | autić ostavi ispod otvorene rampe 60 s | rampa ostaje gore (`HOLD_OPEN`); nakon odlaska se zatvori |
 | TC-I13 | **ulazak bez odgovarajućeg izlaska** (isto vozilo ponovno na ulazu) | A, H | ⬜ skripta rule chaina | `DENIED ALREADY_INSIDE` (operater može razriješiti) |
@@ -87,6 +88,7 @@ skripti mora davati iste cijene kao `pricing.py` ([pravilo naplate](../sustav/mo
 | TC-I15 | **loše osvjetljenje** | H | ugasi stropno svjetlo, 10 dolazaka | izmjeriti udio `GRANTED`/`MANUAL_REQUIRED`, 0 pogrešnih |
 | TC-I16 | **nečitljiva pločica** | A, S, H | ⬜ skripta: očitanje s praznim `plate`; na maketi prekrij pločicu | `MANUAL_REQUIRED`, rampa zatvorena, alarm |
 | TC-I17 | rampa ne potvrđuje | A, S | ⬜ skripta: emulirani `esp32-gates` ne odgovara na RPC | RPC istekne nakon 3 s, alarm "Rampa ne potvrđuje naredbe" |
+| TC-I18 | **plug and play cijele makete** | H | nakon početnog postavljanja isključi sve s napajanja; uključi samo napajanje makete i Jetsona, ništa drugo ne diraj | `esp32-spots`, `esp32-gates` i `alpr-service` aktivni bez intervencije; prvi autić na ulazu daje očitanje; izmjereno vrijeme od uključenja (NFR-06) |
 
 ## ThingsBoard (Anja)
 

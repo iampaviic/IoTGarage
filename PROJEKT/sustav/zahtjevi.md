@@ -45,7 +45,7 @@ vlasnica ThingsBoarda i dosadašnji vlasnik pravila.
 | NFR-03 | Točnost detekcije pločice na vlastitom skupu slika | ≥ 90 % | TC-A02 |
 | NFR-04 | Senzor mjesta | 20/20 ispravnih ciklusa po mjestu, bez treperenja | TC-S02 |
 | NFR-05 | Restart ThingsBoarda ne briše konfiguraciju, rule chain ni povijest | provjereno | TC-T06 |
-| NFR-06 | Restart ESP32 ili Jetsona: sustav se oporavi sam | < 30 s; ThingsBoard se nakon restarta laptopa diže sam (`restart: unless-stopped`) | TC-I09, TC-I10 |
+| NFR-06 | Restart ESP32 ili Jetsona: sustav se oporavi sam | < 30 s; ThingsBoard se nakon restarta laptopa diže sam (`restart: unless-stopped`) | TC-I09, TC-I10, TC-A05, TC-I18 |
 | NFR-07 | Vremena u ThingsBoardu su UTC (epoch ms); ALPR šalje `ts` u UTC | 100 % zapisa | TC-C01 |
 | NFR-08 | Privatnost: samo izmišljene registracije, nema spremanja punih slika, brisanje nakon 30 dana | provjera konfiguracije | TC-P01 |
 | NFR-09 | Svaki podsustav ima simulacijski način | simulatori varijante A rade s Mosquittom; za varijantu B treba emulator uređaja prema ThingsBoardu | TC-I11 |

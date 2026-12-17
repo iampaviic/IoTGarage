@@ -96,6 +96,9 @@ Unit testovi na računalu, bez pločice: `pio test -e native -d senzori/firmware
 a) Varijanta B: na Jetsonu radi samo ALPR (YOLO + fast-plate-ocr) u Dockeru, s obje kamere. Spaja se na
 ThingsBoard kao gateway `alpr-service` (IP laptopa, port 1884, token). Kod i upute dodaje tim ALPR-a u
 [alpr/](alpr/README.md); kamere se mapiraju preko stalnih imena `/dev/v4l/by-id/...`, a ne `/dev/video0`.
+Nakon postavljanja jednom pokreni `sudo bash alpr/deploy/install_autostart.sh`: od tada se ALPR pokreće sam pri
+svakom uključenju Jetsona (systemd servis `garage-alpr`), bez tipkovnice i SSH-a
+([Automatsko pokretanje](alpr/README.md#automatsko-pokretanje-plug-and-play)).
 
 b) Varijanta A (referenca), Docker:
 
