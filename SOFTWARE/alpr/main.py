@@ -1,9 +1,12 @@
 """ALPR pipeline: cameras -> plate detection -> tracking -> OCR -> MJPEG stream.
 
-Supports several cameras (garage entrance / exit). Each camera is listed in
-CAMERAS below; frames from all cameras are run through YOLO together as one batch.
+One camera sees both ramps: its frame is cut into REGIONS (left part = garage
+entrance, right part = exit), and from here on "camera" means such a region
+("entry" / "exit"). Several physical cameras also work (CAMERAS, REGIONS below).
+All regions are run through YOLO together as one batch.
 Each camera has its own tracker, which follows plates across frames and emits
-ONE event per car (the best crop) to OCRWorker.on_plate().
+ONE event per car (the best crop) to OCRWorker.on_plate(), and a second "left"
+event when that car's plate has gone out of frame. Both go to ThingsBoard via gate.py.
 
 The OCR itself lives in ocr.py (load() + read_plate(crop)); this file only
 queues the crops, runs read_plate in a worker thread and handles the result.
@@ -30,6 +33,8 @@ from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
+import logging
+from gate import Gate
 
 import cv2
 import numpy as np
@@ -43,7 +48,7 @@ import ocr                                   # ocr.py next to this file: load(),
 # 1. CONFIG
 # ============================================================================
 BASE_DIR = Path(__file__).resolve().parent   # the alpr/ folder
-
+logging.basicConfig(level=logging.INFO, format="[%(name)s] %(message)s")
 
 def _env(name, default, cast=str):
     value = os.environ.get(name)
@@ -51,13 +56,26 @@ def _env(name, default, cast=str):
 
 
 # Cameras: name -> device path INSIDE the container.
-# run.sh maps each physical camera (stable /dev/v4l/by-id/... path) to these names.
+# run.sh maps the physical camera (stable /dev/v4l/by-id/... path) to this name.
 CAMERAS = {
-    "entry": "/dev/video-entry",
-    # "exit": "/dev/video-exit",     # uncomment when the second camera is connected
+    "alpr": "/dev/video-alpr",       # one camera for both ramps: entry left, exit right
 }
-FRAME_WIDTH = 1280
-FRAME_HEIGHT = 720
+FRAME_WIDTH = 1920                   # 1080p: one camera covers both ramps, so each plate
+FRAME_HEIGHT = 1080                  # gets fewer pixels; 1280 x 720 if the FPS is too low
+
+# Regions: which part of which camera's frame belongs to which ramp.
+#   name -> (camera, (x1, y1, x2, y2)), corners as fractions of the frame (0..1)
+# Each region is cut out of the frame and handled as if it were its own camera: its own
+# tracker, and events carry the region name ("entry" / "exit"). Keep a region tight
+# around its lane, so plates outside it (parked cars, the other lane) are ignored and
+# YOLO sees the lane at a higher resolution. Check the split on the live stream.
+# The TensorRT engine must allow a batch of at least len(REGIONS) (built with batch=2).
+# Two cameras instead of one: add "exit": "/dev/video-exit" to CAMERAS and give each
+# ramp the whole frame of its camera: "entry": ("alpr", (0, 0, 1, 1)), "exit": ("exit", (0, 0, 1, 1))
+REGIONS = {
+    "entry": ("alpr", (0.0, 0.0, 0.5, 1.0)),   # left half of the frame: entry ramp
+    "exit": ("alpr", (0.5, 0.0, 1.0, 1.0)),    # right half of the frame: exit ramp
+}
 
 # Detector
 # Uses the TensorRT engine if it has been built (see README), otherwise the PyTorch model.
@@ -80,6 +98,10 @@ IMPROVE_RATIO = 1.05     # a crop must be 5% better to count as "clearly improve
 REEMIT_WINDOW = 5.0      # a new track where a plate was just emitted is the same car...
 REEMIT_IOU = 0.5         # ...if it overlaps the old one at least this much
 SHARP_REF = 100.0        # Laplacian variance at which a crop counts as "half sharp"
+LEAVE_GRACE = 1.0        # after a sent car's track is lost, wait this long before reporting
+                         # "left", in case the plate was only briefly covered (then the new
+                         # track is the same car and "left" is cancelled).
+                         # Total delay after the car is gone: MAX_AGE + LEAVE_GRACE.
 
 # OCR hand-off
 OCR_QUEUE_SIZE = 8       # max cars waiting for OCR; more than that are dropped (and logged)
@@ -168,6 +190,29 @@ class Camera:
                 count, t_start = 0, time.time()
 
 
+def check_regions(regions, cameras):
+    """Fail at startup (not mid-run) if REGIONS refers to a missing camera or a bad rectangle."""
+    if not regions:
+        raise ValueError("REGIONS is empty")
+    for name, (cam, (x1, y1, x2, y2)) in regions.items():
+        if cam not in cameras:
+            raise ValueError(f"region '{name}': unknown camera '{cam}' (not in CAMERAS)")
+        if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+            raise ValueError(f"region '{name}': corners {(x1, y1, x2, y2)} must satisfy "
+                             f"0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1")
+
+
+def cut_region(frame, rect):
+    """The part of the frame inside rect (x1, y1, x2, y2 as fractions), as its own image.
+
+    Crops, boxes and tracking all work in the region's own coordinates; the region's
+    border counts as the image border (e.g. for the edge penalty in crop_score).
+    """
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = rect
+    return np.ascontiguousarray(frame[int(y1 * h):int(y2 * h), int(x1 * w):int(x2 * w)])
+
+
 # ============================================================================
 # 3. DETECTOR
 # detect_batch(items) -> one list[PlateDetection] per camera frame.
@@ -175,14 +220,16 @@ class Camera:
 # ============================================================================
 @dataclass
 class PlateDetection:
-    camera: str           # which camera it came from, e.g. "entry" / "exit"
+    camera: str           # which region it came from, e.g. "entry" / "exit"
     crop: np.ndarray      # BGR plate image, cut from the full-res frame
-    bbox: tuple           # (x1, y1, x2, y2) padded, in frame coordinates
+    bbox: tuple           # (x1, y1, x2, y2) padded, in region coordinates
     confidence: float     # detector confidence, 0..1
     frame_id: int         # frame number within that camera
     timestamp: float      # time.time() when detected
     # filled in by the tracker when the event is emitted:
-    track_id: int = -1        # track number within that camera
+    event: str = "plate"      # "plate" = new car (best crop), "left" = that car is out of frame
+    track_id: int = -1        # track number within that camera (for "left": the car's
+                              # original track, the same id its "plate" event had)
     first_seen: float = 0.0   # time.time() when the plate first appeared
     num_frames: int = 1       # how many frames the plate was detected in
     score: float = 0.0        # crop quality score (see crop_score)
@@ -200,17 +247,18 @@ class PlateDetector:
         print(f"[detector] loaded {model_path} ({backend}), classes: {self.model.names}",
               flush=True)
 
-    def warmup(self, max_batch=1, width=1280, height=720):
+    def warmup(self, shapes):
         """Dummy inferences so the first real frames aren't slow.
 
-        Warms up every batch size from 1 to max_batch, because detect_batch gets
-        1 or 2 frames depending on which cameras have a new frame, and the first
-        call of each batch size is slow (CUDA init / TensorRT shape setup).
+        shapes: (height, width) of every image one detect_batch call can get (one per
+        region). Warms up every batch size from 1 to len(shapes), because detect_batch
+        gets only the regions whose camera has a new frame, and the first call of each
+        batch size is slow (CUDA init / TensorRT shape setup).
         """
-        for batch in range(1, max_batch + 1):
-            dummy = [np.zeros((height, width, 3), np.uint8)] * batch
+        for batch in range(1, len(shapes) + 1):
+            dummy = [np.zeros((h, w, 3), np.uint8) for h, w in shapes[:batch]]
             self.model.predict(dummy, imgsz=self.imgsz, verbose=False)
-        print(f"[detector] warmed up (batch 1..{max_batch})", flush=True)
+        print(f"[detector] warmed up (batch 1..{len(shapes)})", flush=True)
 
     def detect_batch(self, items) -> list[list[PlateDetection]]:
         """items: list of (camera_name, frame, frame_id).
@@ -256,6 +304,8 @@ class PlateDetector:
 #   - when the track is lost before that (car drove through quickly).
 # A new track at the spot where a car was just emitted (e.g. after the plate
 # was briefly covered) is treated as the same car and not emitted again.
+# When a sent car's last track is gone (lost for MAX_AGE, then LEAVE_GRACE with
+# no new track of the same car), a "left" event is emitted for that car.
 # ============================================================================
 def iou(a, b):
     """Intersection over union of two (x1, y1, x2, y2) boxes."""
@@ -296,6 +346,8 @@ class Track:
     best_time: float = 0.0                     # when the best crop last clearly improved
     emitted: bool = False                      # already sent to on_plate (or a duplicate)
     duplicate: bool = False                    # same car as an earlier track -> never sent
+    car_id: int = -1                           # id of the car: own track_id, or for a
+                                               # duplicate the track_id of the original
 
     @property
     def confirmed(self):
@@ -314,14 +366,15 @@ class PlateTracker:
     """Follows plates across frames for ONE camera and emits each car once.
 
     update() is called once per new frame with that frame's detections and
-    returns a (usually empty) list of PlateDetection events, each the best crop
-    of one car, ready for on_plate().
+    returns a (usually empty) list of PlateDetection events, ready for on_plate():
+    event="plate" (best crop of a new car) or event="left" (that car is gone).
     """
 
     def __init__(self, camera):
         self.camera = camera
         self.tracks: list[Track] = []
-        self._recent = []         # (bbox, last_seen) of removed tracks that were emitted
+        self._recent = []         # (bbox, last_seen, car_id) of removed tracks that were emitted
+        self._leaving = {}        # car_id -> (time its track was lost, that track)
         self._next_id = 1
 
     def update(self, detections, now, frame_shape) -> list[PlateDetection]:
@@ -329,16 +382,22 @@ class PlateTracker:
 
         events, alive = [], []
         for t in self.tracks:
-            if t.confirmed and not t.emitted and self._is_repeat(t, now):
-                t.emitted = t.duplicate = True
-                print(f"[track:{self.camera}] #{t.track_id} same car as a recent track, "
-                      f"not sent again", flush=True)
+            if t.confirmed and not t.emitted:
+                car = self._repeat_of(t, now)
+                if car is not None:
+                    t.emitted = t.duplicate = True
+                    t.car_id = car
+                    if self._leaving.pop(car, None):             # it came back: not gone
+                        print(f"[track:{self.camera}] car #{car} back in view", flush=True)
+                    print(f"[track:{self.camera}] #{t.track_id} same car as #{car}, "
+                          f"not sent again", flush=True)
 
             if now - t.last_seen > MAX_AGE:                      # track lost -> remove
                 if t.confirmed and not t.emitted:
                     events.append(self._emit(t, now, "lost"))    # drove through before settling
                 if t.emitted:
-                    self._recent.append((t.bbox, t.last_seen))
+                    self._recent.append((t.bbox, t.last_seen, t.car_id))
+                    self._leaving[t.car_id] = (now, t)           # "left" after LEAVE_GRACE
                 continue
 
             if t.confirmed and not t.emitted:
@@ -349,7 +408,16 @@ class PlateTracker:
             alive.append(t)
 
         self.tracks = alive
-        self._recent = [(b, ts) for b, ts in self._recent if now - ts < REEMIT_WINDOW]
+        self._recent = [r for r in self._recent if now - r[1] < REEMIT_WINDOW]
+
+        # report cars whose last track has been gone for LEAVE_GRACE
+        live_cars = {t.car_id for t in self.tracks}
+        for car, (lost_at, t) in list(self._leaving.items()):
+            if car in live_cars:                                 # still visible via another track
+                del self._leaving[car]
+            elif now - lost_at >= LEAVE_GRACE:
+                del self._leaving[car]
+                events.append(self._left(t, now))
         return events
 
     def _match(self, detections, now, frame_shape):
@@ -373,7 +441,8 @@ class PlateTracker:
 
         for di, d in enumerate(detections):                     # unmatched -> new track
             if di not in used_d:
-                t = Track(self._next_id, d.bbox, first_seen=now, last_seen=now)
+                t = Track(self._next_id, d.bbox, first_seen=now, last_seen=now,
+                          car_id=self._next_id)
                 self._next_id += 1
                 self._add_hit(t, d, now, frame_shape)
                 self.tracks.append(t)
@@ -387,20 +456,28 @@ class PlateTracker:
                 t.best_time = now                               # the "settled" timer
             t.best, t.best_score = det, score
 
-    def _is_repeat(self, t, now):
-        """True if t sits where a car was already emitted a moment ago."""
-        others = self._recent + [(o.bbox, o.last_seen) for o in self.tracks
+    def _repeat_of(self, t, now):
+        """car_id of the car that was emitted where t sits a moment ago, or None."""
+        others = self._recent + [(o.bbox, o.last_seen, o.car_id) for o in self.tracks
                                  if o is not t and o.emitted]
-        return any(now - ts < REEMIT_WINDOW and iou(t.bbox, b) >= REEMIT_IOU
-                   for b, ts in others)
+        for b, ts, car in others:
+            if now - ts < REEMIT_WINDOW and iou(t.bbox, b) >= REEMIT_IOU:
+                return car
+        return None
 
     def _emit(self, t, now, reason):
         t.emitted = True
         print(f"[track:{self.camera}] #{t.track_id} emitted ({reason}): "
               f"conf {t.best.confidence:.2f}, {t.hits} frames, "
               f"{now - t.first_seen:.1f}s after first seen", flush=True)
-        return replace(t.best, track_id=t.track_id, first_seen=t.first_seen,
+        return replace(t.best, event="plate", track_id=t.track_id, first_seen=t.first_seen,
                        num_frames=t.hits, score=t.best_score)
+
+    def _left(self, t, now):
+        print(f"[track:{self.camera}] car #{t.car_id} left "
+              f"(last seen {now - t.last_seen:.1f}s ago)", flush=True)
+        return replace(t.best, event="left", track_id=t.car_id, timestamp=now,
+                       first_seen=t.first_seen, num_frames=t.hits, score=t.best_score)
 
 
 # ============================================================================
@@ -491,14 +568,19 @@ def draw(frame, tracks, camera_name):
 
 
 def combine(views, total_width, fps):
-    """Place the camera views side by side, scaled to fit total_width."""
+    """Place the region views side by side, scaled to fit total_width.
+
+    Regions can differ in shape: shorter tiles are padded with black at the bottom,
+    so every region is shown whole (needed to check REGIONS on the stream).
+    """
     tile_w = total_width // len(views)
     tiles = []
     for v in views:
         h, w = v.shape[:2]
         tiles.append(cv2.resize(v, (tile_w, int(h * tile_w / w))))
-    tile_h = min(t.shape[0] for t in tiles)
-    out = cv2.hconcat([t[:tile_h] for t in tiles])
+    tile_h = max(t.shape[0] for t in tiles)
+    out = cv2.hconcat([cv2.copyMakeBorder(t, 0, tile_h - t.shape[0], 0, 0,
+                                          cv2.BORDER_CONSTANT, value=0) for t in tiles])
     cv2.putText(out, f"detector {fps:.1f} FPS", (10, out.shape[0] - 15),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, RED, 2)
     return out
@@ -526,7 +608,10 @@ def save_best_crop(det):
 #   - the main loop calls ocr_worker.on_plate(det) once per car (best crop);
 #     it only puts det into a bounded queue and returns immediately
 #   - a worker thread takes items off the queue and calls ocr.read_plate(crop)
-#   - the result goes to handle_result()
+#   - the result goes to handle_result() and, if readable, to ThingsBoard (gate.py)
+#   - "left" events go through the same queue, so they always come after the
+#     car's "plate" event; the worker remembers which plate each car had
+#     and reports that plate as gone
 # A slow or crashing OCR can therefore never slow down or stop detection.
 # ============================================================================
 def handle_result(det: PlateDetection, result, ocr_time):
@@ -551,17 +636,27 @@ class OCRWorker:
         self._q = queue.Queue(maxsize=maxsize)
         # daemon: a hanging read_plate can't keep the program alive on shutdown
         self._thread = threading.Thread(target=self._loop, name="ocr", daemon=True)
+        # ThingsBoard reporting; OCR keeps working even if this can't start
+        try:
+            self.gate = Gate()
+        except Exception as e:
+            print(f"[gate] disabled: {e!r}", flush=True)
+            self.gate = None
+        # (camera, car id) -> plate text reported for that car, used for "left" events.
+        # Only touched by the worker thread.
+        self._plates = {}
 
     def start(self):
         self._thread.start()
         return self
 
     def on_plate(self, det: PlateDetection):
-        """Hand one car to OCR. Never blocks."""
+        """Hand one event ("plate" or "left") to the worker. Never blocks."""
         try:
             self._q.put_nowait(det)
         except queue.Full:
-            print(f"[ocr] queue full, dropped {det.camera} track #{det.track_id}", flush=True)
+            print(f"[ocr] queue full, dropped {det.event} {det.camera} track #{det.track_id}",
+                  flush=True)
 
     def stop(self):
         try:
@@ -569,6 +664,8 @@ class OCRWorker:
         except queue.Full:
             pass                       # worker is stuck; the daemon thread dies with the process
         self._thread.join(timeout=3)
+        if self.gate is not None:
+            self.gate.close()          # disconnect from ThingsBoard cleanly
         print("[ocr] stopped", flush=True)
 
     def _loop(self):
@@ -582,6 +679,9 @@ class OCRWorker:
             det = self._q.get()
             if det is self._STOP:
                 break
+            if det.event == "left":
+                self._handle_left(det)
+                continue
             t0 = time.time()
             try:
                 result = ocr.read_plate(det.crop)
@@ -593,6 +693,30 @@ class OCRWorker:
                 handle_result(det, result, time.time() - t0)
             except Exception as e:
                 print(f"[ocr] handle_result error: {e!r}", flush=True)
+
+            # report to ThingsBoard: only plates OCR could read
+            if result is not None and self.gate is not None:
+                try:
+                    text, conf = result
+                    status = self.gate.handle(det.camera, text, conf)
+                    if status != "offline":              # remember it for the "left" event
+                        self._plates[(det.camera, det.track_id)] = text
+                except Exception as e:
+                    print(f"[gate] error on {det.camera} track #{det.track_id}: {e!r}", flush=True)
+
+    def _handle_left(self, det):
+        """The car of this track is out of frame: report its plate as gone."""
+        text = self._plates.pop((det.camera, det.track_id), None)
+        if text is None:          # never read (unreadable / not sent): nothing to report
+            print(f"[ocr] {det.camera} track #{det.track_id} left (plate unknown, not sent)",
+                  flush=True)
+            return
+        if self.gate is not None:
+            try:
+                self.gate.left(det.camera, text)
+            except Exception as e:
+                print(f"[gate] error on left {det.camera} track #{det.track_id}: {e!r}",
+                      flush=True)
 
 
 # ============================================================================
@@ -606,8 +730,13 @@ def main():
     signal.signal(signal.SIGTERM, _on_sigterm)
     print("CUDA available:", torch.cuda.is_available(), flush=True)
 
+    check_regions(REGIONS, CAMERAS)
+    for name, (cam, rect) in REGIONS.items():
+        print(f"[regions] {name}: camera '{cam}', x {rect[0]:.2f}..{rect[2]:.2f}, "
+              f"y {rect[1]:.2f}..{rect[3]:.2f}", flush=True)
     detector = PlateDetector(MODEL_PATH, conf=CONF, imgsz=IMG_SIZE, pad=PAD, min_w=MIN_W)
-    detector.warmup(len(CAMERAS), FRAME_WIDTH, FRAME_HEIGHT)
+    blank = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), np.uint8)
+    detector.warmup([cut_region(blank, rect).shape[:2] for _, rect in REGIONS.values()])
     if SAVE_ALL_CROPS:
         CROP_DIR.mkdir(exist_ok=True)
     if SAVE_CROPS:
@@ -624,18 +753,20 @@ def main():
         server = MJPEGServer(HOST, PORT, STREAM_FPS).start()
         print("Running. Ctrl+C to stop.", flush=True)
 
-        trackers = {cam.name: PlateTracker(cam.name) for cam in cameras}
+        trackers = {name: PlateTracker(name) for name in REGIONS}   # one per region
         last_ids = {cam.name: 0 for cam in cameras}
-        views = {cam.name: None for cam in cameras}   # latest annotated frame per camera
+        views = {name: None for name in REGIONS}      # latest annotated image per region
         last_save, fps = 0.0, 0.0
         while True:
-            # collect a new frame from every camera that has one
+            # collect a new frame from every camera that has one, cut into its regions
             items = []
             for cam in cameras:
                 frame, fid = cam.latest()
                 if frame is not None and fid != last_ids[cam.name]:
                     last_ids[cam.name] = fid
-                    items.append((cam.name, frame, fid))
+                    for name, (cam_name, rect) in REGIONS.items():
+                        if cam_name == cam.name:
+                            items.append((name, cut_region(frame, rect), fid))
             if not items:                            # no new frames yet
                 time.sleep(0.002)
                 continue
@@ -653,8 +784,8 @@ def main():
                 views[name] = draw(frame, tracker.tracks, name)
                 all_detections.extend(detections)
 
-                for event in events:                 # one event = one car
-                    if SAVE_CROPS:
+                for event in events:                 # "plate" = new car, "left" = car gone
+                    if SAVE_CROPS and event.event == "plate":
                         save_best_crop(event)
                     try:
                         ocr_worker.on_plate(event)

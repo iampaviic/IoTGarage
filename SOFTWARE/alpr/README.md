@@ -6,13 +6,16 @@ tablica → praćenje → najbolji isječak po vozilu), **sučelje prema OCR dij
 **skup označenih testnih isječaka**. Sam OCR ide u `ocr.py`.
 
 ```
-kamera ulaz  ─┐
-kamera izlaz ─┤
-              ▼
-   YOLO detekcija tablica    sve kamere zajedno, u jednom batchu
+jedna kamera (ulaz lijevo, izlaz desno)
               │
               ▼
-   praćenje (po kameri)      jedan najbolji isječak po vozilu
+   podjela kadra na regije   "entry" i "exit" (REGIONS u main.py)
+              │
+              ▼
+   YOLO detekcija tablica    obje regije zajedno, u jednom batchu
+              │
+              ▼
+   praćenje (po regiji)      jedan najbolji isječak po vozilu
               │
               ▼
    OCRWorker.on_plate()      stavlja vozilo u red čekanja i odmah se vraća
@@ -54,8 +57,8 @@ kamera izlaz ─┤
    ```
    Traje nekoliko minuta i stvara `models/plate.engine`. `main.py` automatski koristi
    engine ako postoji, a inače `plate.pt` (pri pokretanju ispisuje `TensorRT` ili `PyTorch`).
-   `batch=2 dynamic=True` je potrebno jer detektor dobiva 1 ili 2 framea, ovisno o tome
-   koje kamere imaju novi frame.
+   `batch=2 dynamic=True` je potrebno jer detektor u jednom pozivu dobiva obje regije
+   kadra (ulaz i izlaz), a regije nisu iste veličine kao cijeli kadar.
 
    **Engine je vezan uz točan GPU i verziju TensorRT-a:** treba ga ponovno izgraditi
    nakon promjene Docker imagea ili JetPacka, ili na drugom Jetsonu. Ako se ne učita,
@@ -65,17 +68,27 @@ kamera izlaz ─┤
    ```bash
    sudo ./run.sh python3 compare_models.py
    ```
-4. **Kamere:** kamere se adresiraju stabilnom putanjom u `/dev/v4l/by-id/`
-   (prema serijskom broju, pa nije bitno u kojem su USB portu). Popis:
+4. **Kamera:** jedna kamera gleda obje rampe, ulaznu na lijevoj i izlaznu na desnoj
+   strani kadra. Adresira se stabilnom putanjom u `/dev/v4l/by-id/` (prema serijskom
+   broju, pa nije bitno u kojem je USB portu). Popis:
    ```bash
    ls /dev/v4l/by-id/
    ```
-   i postavi `ENTRY_CAM` (i `EXIT_CAM`) u `run.sh`. Unutar kontejnera vide se kao
-   `/dev/video-entry` i `/dev/video-exit`.
+   i postavi `ALPR_CAM` u `run.sh`. Unutar kontejnera vidi se kao `/dev/video-alpr`.
 
-   **Dodavanje izlazne kamere:** postavi `EXIT_CAM` u `run.sh`, dodaj redak
-   `--device "$EXIT_CAM":/dev/video-exit` i odkomentiraj redak `"exit"` u
-   `CAMERAS` u `main.py`.
+   **Podjela kadra:** `REGIONS` u `main.py` određuje koji dio kadra pripada kojoj rampi
+   (kutovi pravokutnika kao udio širine i visine kadra, 0..1). Zadano je lijeva polovica
+   = ulaz (`entry`), desna = izlaz (`exit`). Nakon postavljanja kamere pogledaj stream
+   (regije su prikazane jedna pored druge, s imenom) i suzi svaku regiju na traku ispred
+   njezine rampe: pločice izvan regije se ne čitaju, a YOLO traku vidi u većoj rezoluciji.
+   Pločica koju presijeca granica regija neće se pročitati, pa između traka treba razmak
+   ili pregrada. Kadar je 1920 × 1080 da pločice imaju više piksela; ako je FPS premalen,
+   vrati `FRAME_WIDTH`/`FRAME_HEIGHT` na 1280 × 720.
+
+   **Dvije kamere umjesto jedne:** postavi `EXIT_CAM` u `run.sh` i dodaj redak
+   `--device "$EXIT_CAM":/dev/video-exit`, u `main.py` dodaj `"exit": "/dev/video-exit"`
+   u `CAMERAS`, a u `REGIONS` svakoj rampi daj cijeli kadar njezine kamere (primjer je u
+   komentaru iznad `REGIONS`).
 
 ## Pokretanje
 
@@ -85,7 +98,7 @@ sudo ./run.sh bash                         # umjesto toga otvori shell u kontejn
 sudo ./run.sh python3 ocr.py testdata/crops/   # ili pokreni bilo koju naredbu u kontejneru
 ```
 
-Zaustavljanje s **Ctrl+C** (ili `docker stop`); sve se uredno gasi. Ulazna kamera
+Zaustavljanje s **Ctrl+C** (ili `docker stop`); sve se uredno gasi. Kamera
 mora biti spojena i kad se pokreće skripta koja je ne koristi, jer je `run.sh`
 uvijek dodaje kontejneru.
 
@@ -98,7 +111,8 @@ preko USB-C kabela:
 ```bash
 ssh -L 8000:localhost:8000 <korisnik>@192.168.55.1
 ```
-pa otvori <http://localhost:8000>. S dvije kamere prikazi su jedan pored drugog.
+pa otvori <http://localhost:8000>. Regije (ulaz lijevo, izlaz desno) prikazane su jedna
+pored druge, svaka sa svojim imenom.
 Boje okvira: sivo = novo, žuto = praćenje, zeleno = poslano OCR-u, plavo = duplikat (nije poslano).
 
 ### Opcije (varijable okruženja)
@@ -121,12 +135,13 @@ Novu varijablu treba dodati i u `ENV_VARS` u `run.sh`, inače neće stići do ko
 
 ## Kako rade detekcija i praćenje
 
-1. Svaka kamera ima dretvu za snimanje koja čuva samo najnoviji frame.
-2. Najnoviji frameovi svih kamera prolaze kroz YOLO zajedno, u jednom batchu. Svaki
-   okvir tablice proširi se za 10 % i izreže iz framea pune rezolucije.
-3. Svaka kamera ima vlastiti tracker koji prati tablice kroz frameove (preklapanje
+1. Kamera ima dretvu za snimanje koja čuva samo najnoviji frame. Svaki novi frame reže
+   se na regije (`REGIONS`), a dalje se svaka regija obrađuje kao zasebna kamera.
+2. Obje regije prolaze kroz YOLO zajedno, u jednom batchu. Svaki okvir tablice proširi
+   se za 10 % i izreže iz regije pune rezolucije.
+3. Svaka regija ima vlastiti tracker koji prati tablice kroz frameove (preklapanje
    okvira) i čuva **najbolji isječak** svakog vozila, ocijenjen prema pouzdanosti
-   detektora, veličini tablice i oštrini (isječci koji dodiruju rub slike dobivaju
+   detektora, veličini tablice i oštrini (isječci koji dodiruju rub regije dobivaju
    nižu ocjenu).
 4. Budući da se vozila zaustavljaju na rampi, vozilo se šalje OCR-u **jednom**: kad se
    isječak prestane poboljšavati (~0,5 s), najkasnije 1,5 s nakon pojave, ili kad
@@ -221,12 +236,13 @@ pokrene sa stvarnim vozilima, takvi isječci sadrže tuđe tablice i ne smiju se
 
 ## Stanje
 
-- Gotovo: snimanje s više kamera, YOLO detekcija tablica s TensorRT engineom
-  (cijeli pipeline ~35 FPS), praćenje po kameri s najboljim isječkom po vozilu, predaja
+- Gotovo: jedna kamera podijeljena na regije ulaza i izlaza (ili više kamera), YOLO
+  detekcija tablica s TensorRT engineom (cijeli pipeline ~35 FPS, izmjereno s jednom
+  kamerom 1280 × 720 bez podjele), praćenje po regiji s najboljim isječkom po vozilu, predaja
   OCR-u (red čekanja + radna dretva), stub `ocr.py` s testnim načinom, 106 označenih
   testnih isječaka.
 - Preostaje: implementacija OCR-a u `ocr.py`, obrada rezultata u `handle_result()`,
-  testovi u modelu garaže s autićima i izlaznom kamerom (možda podešavanje parametara
+  testovi u modelu garaže s autićima i podjelom kadra na ulaz i izlaz (možda podešavanje parametara
   praćenja prema tome kako se autići kreću).
 
 ## Stari paket `plate_detector` (referenca)

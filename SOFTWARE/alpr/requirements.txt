@@ -1,2 +1,3 @@
 numpy
 fast-plate-ocr[onnx]
+paho-mqtt>=2.0

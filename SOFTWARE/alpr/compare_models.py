@@ -5,7 +5,7 @@ Runs both models on the same frames and reports:
   - how fast each one is, for batch 1 and batch 2
 
 Usage (from the alpr/ folder; stop main.py first, only one program can use the camera):
-    sudo ./run.sh python3 compare_models.py                    # 50 frames from the entry camera
+    sudo ./run.sh python3 compare_models.py                    # 50 frames from the camera
     sudo ./run.sh python3 compare_models.py --frames 100
     sudo ./run.sh python3 compare_models.py --images frames/   # or a folder of full frames
 While frames are captured, hold the plate in view and move it around.
@@ -81,7 +81,7 @@ def main():
     ap.add_argument("--pt", default=str(BASE_DIR / "models" / "plate.pt"))
     ap.add_argument("--engine", default=str(BASE_DIR / "models" / "plate.engine"))
     ap.add_argument("--images", help="folder of full camera frames instead of capturing")
-    ap.add_argument("--camera", default="/dev/video-entry")
+    ap.add_argument("--camera", default="/dev/video-alpr")
     ap.add_argument("--frames", type=int, default=50)
     args = ap.parse_args()
 
