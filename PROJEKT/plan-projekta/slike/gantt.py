@@ -29,7 +29,7 @@ groups = [
         ("Tjedni sastanci, praćenje rizika i odluka", "19.10", "29.1"),
         ("Objedinjavanje dokumentacije", "7.12", "29.1")]),
     ("2 Fizička maketa – Patrik, Lovro", [
-        ("Nacrt, nabava komponenti, fokus kamere", "19.10", "8.11"),
+        ("Nacrt, fokus kamere", "19.10", "8.11"),
         ("Baza, mjesta, 3D ispis, montaža", "2.11", "29.11"),
         ("Napajanje i ožičenje", "7.12", "20.12")]),
     ("3 Senzori mjesta – Toma, Lovro", [
@@ -43,24 +43,24 @@ groups = [
         ("Sigurnosni testovi rampi", "7.12", "18.12")]),
     ("5 ALPR – detekcija – Sven", [
         ("Ispis pločica, fokus kamere, prve fotografije", "2.11", "10.11"),
-        ("Skup ≥ 100 fotografija, označavanje", "11.11", "22.11"),
+        ("Skup stvarnih fotografija, označavanje", "11.11", "22.11"),
         ("Mjerenje detekcije (≥ 90 %), ograničenja", "7.12", "18.12")]),
     ("6 OCR i edge servis – Lukas", [
-        ("OCR na prvim stvarnim fotografijama", "9.11", "15.11"),
-        ("Edge servis na Raspberry Pi s kamerom", "16.11", "22.11"),
+        ("OCR na stvarnim fotografijama", "9.11", "15.11"),
+        ("Edge servis postavljen na Jetson", "16.11", "22.11"),
         ("Tablica točnosti OCR-a, podešavanje", "7.12", "18.12")]),
     ("7 ThingsBoard – Anja, Leo", [
         ("Instalacija, entiteti, bridge", "2.11", "15.11"),
         ("Nadzorni dashboard, alarmi, obavijesti", "7.12", "20.12"),
         ("Analitički dashboard i API za aplikaciju (Leo)", "7.12", "20.12")]),
     ("8 Baza, testovi, GitHub – Lovro", [
-        ("Model sesija i pravilo naplate", "2.11", "8.11"),
+        ("Model sesija", "2.11", "8.11"),
         ("Testni plan, izvođenje i zapisnik testova", "9.11", "17.1"),
         ("Korisničke upute", "4.1", "24.1")]),
     ("9 Integracija i završetak – svi", [
-        ("Integracija s hardverom (koraci 1–10)", "7.12", "20.12"),
-        ("Stabilizacija, testni scenariji, rezervni video", "4.1", "17.1"),
-        ("Prezentacija, generalna proba, predaja", "18.1", "29.1")]),
+        ("Integracija s hardverom", "7.12", "20.12"),
+        ("Stabilizacija, testni scenariji, video", "4.1", "17.1"),
+        ("Prezentacija, predaja", "18.1", "29.1")]),
     ("10 Mobilna aplikacija – Leo", [
         ("Tehnologija, dizajn, dohvat podataka", "7.12", "20.12"),
         ("Ekrani analitike – MVP", "7.12", "20.12"),
@@ -149,8 +149,8 @@ for k, w in enumerate(weeks):  # week labels on top
     ax.text(mdates.date2num(w) + 3.5, -1.0, f"T{k + 1}", ha="center", va="center", color=MUTED, fontsize=7)
 ax.set_xlabel("Početak tjedna (ponedjeljak), 2026./2027.", color=INK2, fontsize=8.5)
 legend = [Line2D([], [], marker="D", ls="none", color=INK, markersize=6, label="kontrolna točka"),
-          Patch(fc=SURF, ec="#c9c8c2", hatch="////", lw=0, label="blagdanska stanka (rezerva)"),
-          Patch(fc=EXAM_FILL, ec=EXAM_LINE, hatch="\\\\", lw=0, label="međuispiti – ne radi se na projektu")]
+          Patch(fc=SURF, ec="#c9c8c2", hatch="////", lw=0, label="blagdanska stanka"),
+          Patch(fc=EXAM_FILL, ec=EXAM_LINE, hatch="\\\\", lw=0, label="međuispiti")]
 fig.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.66, 0.004), ncol=3, frameon=False,
            fontsize=8.5, labelcolor=INK2, handlelength=1.6, columnspacing=2.0)
 fig.subplots_adjust(left=0.33, right=0.985, top=0.987, bottom=0.08)
